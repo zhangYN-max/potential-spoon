@@ -1,0 +1,30 @@
+{
+  "case_id": "demo-aggregates",
+  "dictionary": "dictionary.md §1–2",
+  "workorder": "dictionary.md §3",
+  "id": "id",
+  "source": "table",
+  "metric": "metric",
+  "value": "reported",
+  "unit": "unit",
+  "key": ["table","arm","batch","metric"],
+  "normalize": {"arm": ["strip","casefold"]},
+  "quality": {"flag":{"ok":"ok","bad":"invalid"}},
+  "metrics": {
+    "mass": {
+      "evidence": "dictionary.md §2 mass",
+      "target": "mg/L",
+      "units": {"g/L":"1000","μg/mL":"1"},
+      "markers": {"-999":"missing","ND":"not_detected"},
+      "hard":["0",null],
+      "warn":[null,"4"],
+      "censor":true
+    },
+    "share": {
+      "evidence": "dictionary.md §2 share",
+      "target": "%",
+      "units":{"fraction":"100"},
+      "hard":["0","100"]
+    }
+  }
+}

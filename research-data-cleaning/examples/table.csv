@@ -1,0 +1,15 @@
+id,table,arm,batch,metric,reported,unit,flag
+01,T2, A ,01,mass,0.00200,g/L,ok
+02,T2,a,01,mass,2.00,µg/mL,ok
+03,T2,B,01,mass,0,mg/L,ok
+04,T2,C,01,mass,ND,mg/L,ok
+05,T2,D,01,mass,<0.2,mg/L,ok
+06,T2,E,01,mass,-999,mg/L,ok
+07,T2,F,01,mass,４．５０,mg/L,ok
+08,T2,G,01,share,1.05,fraction,ok
+09,T2,H,01,share,0.85,fraction,ok
+10,T2,H,01,share,92,%,ok
+11,T2,H,02,share,9.2e1,%,ok
+12,T2,I,01,mass,1,ppm,ok
+13,T2,J,01,mass,2,mg/L,bad
+14,T2,K,01,mass, ,mg/L,ok
