@@ -1,0 +1,96 @@
+{
+  "assets": {
+    "specimen": {
+      "file": "sample.svg"
+    },
+    "optics": {
+      "file": "viewer.svg"
+    }
+  },
+  "stage_map": {
+    "sample": "specimen",
+    "record": "optics"
+  },
+  "roles": {
+    "label": {
+      "font-family": "Arial, sans-serif",
+      "font-size": 22,
+      "font-weight": 600,
+      "fill": "#173451"
+    }
+  },
+  "figures": {
+    "horizontal.svg": {
+      "nodes": {
+        "s": {
+          "stage": "sample",
+          "label": "Sample"
+        },
+        "v": {
+          "stage": "record",
+          "label": "Camera"
+        }
+      },
+      "edges": [
+        [
+          "s",
+          "v",
+          "end"
+        ]
+      ],
+      "order": [
+        [
+          "LR",
+          "s",
+          "v"
+        ]
+      ],
+      "texts": [
+        "A   Imaging",
+        "Sample",
+        "Camera"
+      ],
+      "attributes": {
+        "text-0": {
+          "font-size": 24
+        }
+      }
+    },
+    "vertical.svg": {
+      "nodes": {
+        "s": {
+          "stage": "sample",
+          "label": "Sample"
+        },
+        "v": {
+          "stage": "record",
+          "label": "Camera"
+        }
+      },
+      "edges": [
+        [
+          "s",
+          "v",
+          "end"
+        ]
+      ],
+      "order": [
+        [
+          "TB",
+          "s",
+          "v"
+        ]
+      ],
+      "texts": [
+        "B   Imaging",
+        "Sample",
+        "Camera"
+      ],
+      "attributes": {
+        "text-0": {
+          "font-size": 24
+        }
+      }
+    }
+  }
+}
