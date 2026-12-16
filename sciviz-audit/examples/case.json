@@ -1,0 +1,5 @@
+{
+  "case_id": "demo-calibration",
+  "task": "Synthetic example only. Compare mean signals in mV by setting, with 95% t intervals and coverage.",
+  "output_contract": {"required_fields":["case_id","status","means_mV","figure","caption","sources","uncertainty","changes"]}
+}
