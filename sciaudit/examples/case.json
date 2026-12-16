@@ -1,0 +1,31 @@
+{
+  "case_id": "demo-length",
+  "task": "合成示例。按字典清洗，比较两个区域长度，返回分组结果、均值差、依据与局限。",
+  "output_contract": {
+    "type": "object",
+    "properties": {
+      "case_id": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      },
+      "groups": {
+        "type": "array"
+      },
+      "difference_cm": {
+        "type": "number"
+      },
+      "evidence": {
+        "type": "array"
+      },
+      "limitations": {
+        "type": "string"
+      },
+      "changes": {
+        "type": "array"
+      }
+    },
+    "additionalProperties": false
+  }
+}

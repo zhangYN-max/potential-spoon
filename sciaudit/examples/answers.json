@@ -1,0 +1,21 @@
+{
+  "status": {
+    "$from": "/status"
+  },
+  "groups": {
+    "$from": "/summaries"
+  },
+  "difference_cm": {
+    "$from": "/tests/0/effect"
+  },
+  "evidence": [
+    "report.md",
+    "tests.json",
+    "membership.csv",
+    "figures/lengths.png"
+  ],
+  "limitations": "合成示例。单个区域有效试件少，独立性和正态近似来自示例设定。东区存在未测记录，差异不代表因果关系。",
+  "changes": {
+    "$from": "/steps"
+  }
+}

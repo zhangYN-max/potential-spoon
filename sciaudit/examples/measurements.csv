@@ -1,0 +1,12 @@
+sample,zone,reading_mm,qc
+001,East,12,pass
+002,West,21,pass
+003,East,16,pass
+004,West,18,pass
+005,East,14,pass
+005,East,14,pass
+006,West,24,pass
+007,East,NA,pass
+008,West,77,fail
+009,East,18,pass
+010,West,25,pass

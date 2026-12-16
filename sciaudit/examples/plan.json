@@ -1,0 +1,96 @@
+{
+  "case_id": "demo-length",
+  "case": "case.json",
+  "dictionary": "dictionary.md",
+  "question": "合成示例 · 两个采样区域的试件长度相差多少？",
+  "sources": [
+    {
+      "id": "m",
+      "path": "measurements.csv",
+      "rename": {
+        "reading_mm": "length"
+      }
+    }
+  ],
+  "columns": {
+    "sample": {
+      "type": "text"
+    },
+    "zone": {
+      "allowed": [
+        "East",
+        "West"
+      ]
+    },
+    "length": {
+      "type": "number",
+      "missing": [
+        "NA"
+      ],
+      "raw_unit": "mm",
+      "factor": 0.1,
+      "unit": "cm",
+      "label": "Length"
+    },
+    "qc": {
+      "allowed": [
+        "pass",
+        "fail"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "op": "dedup",
+      "keys": [
+        "sample"
+      ],
+      "reason": "字典确认同一试件完全相同的行是重复录入"
+    },
+    {
+      "op": "filter",
+      "field": "qc",
+      "test": "eq",
+      "value": "pass",
+      "reason": "排除质检不通过的试件"
+    }
+  ],
+  "summaries": [
+    {
+      "fields": [
+        "length"
+      ],
+      "by": [
+        "zone"
+      ]
+    }
+  ],
+  "independent_rows": true,
+  "tests": [
+    {
+      "id": "D1",
+      "method": "welch",
+      "group": "zone",
+      "levels": [
+        "West",
+        "East"
+      ],
+      "y": "length",
+      "unit_id": "sample",
+      "independent": true,
+      "reason": "字典指定试件独立，示例假设组内近似正态且允许方差不同，估计西区减东区的均值差"
+    }
+  ],
+  "plots": [
+    {
+      "id": "lengths",
+      "kind": "mean_ci",
+      "x": "zone",
+      "y": "length",
+      "title": "Specimen length by sampling zone"
+    }
+  ],
+  "decisions": [
+    "dictionary.md · 先按试件去重复、后筛 qc，未测记录计入合格总数，分析使用有效测量。"
+  ]
+}
