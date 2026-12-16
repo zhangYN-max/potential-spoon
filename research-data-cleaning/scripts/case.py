@@ -2,7 +2,7 @@
 import argparse
 import hashlib
 import json
-import math
+import re
 import sys
 from pathlib import Path
 from clean import unique_pairs, require
@@ -42,22 +42,26 @@ def inventory(root):
 
 
 def declared(contract):
-    """Recognize explicit field lists only. Free text needs a manual mapping."""
+    """Identify schema keys, structured lists, and direct name-to-instruction maps."""
     if isinstance(contract, list):
         fields = [x if isinstance(x, str) else x.get("name", x.get("field")) if isinstance(x, dict)
                   else None for x in contract]
-        return [x for x in fields if isinstance(x, str) and x.isidentifier()]
+        return [x for x in fields if isinstance(x, str) and re.fullmatch(r"[\w.-]+",x)]
     if not isinstance(contract, dict):
         return []
     names = []
-    for k in ("required", "required_fields", "fields", "result_fields", "required_keys"):
+    for k in ("required", "required_fields", "fields", "result_fields", "required_keys", "output_fields"):
         if isinstance(contract.get(k), list):
             names.extend(declared(contract[k]))
         elif isinstance(contract.get(k), dict):
             names.extend(contract[k])
     if "properties" in contract and isinstance(contract["properties"], dict):
         names.extend(contract["properties"])
-    return sorted(set(names))
+    if names:
+        return sorted(set(names))
+    if contract.get("type") == "object" or "$schema" in contract:
+        return []
+    return list(contract)
 
 
 def shapes(schema, v, at, errors):
@@ -73,6 +77,9 @@ def shapes(schema, v, at, errors):
     if isinstance(schema.get("enum"), list) and v not in schema["enum"]:
         errors.append(at+" enum mismatch")
     if isinstance(v, dict):
+        if schema.get("additionalProperties") is False:
+            for k in set(v)-set(schema.get("properties",{})):
+                errors.append(at+" unexpected "+k)
         if isinstance(schema.get("required"), list):
             for k in schema["required"]:
                 if isinstance(k,str) and k not in v:
@@ -81,6 +88,14 @@ def shapes(schema, v, at, errors):
             for f, s in schema["properties"].items():
                 if f in v:
                     shapes(s,v[f],at+"."+f,errors)
+    if isinstance(v,list):
+        if len(v)<schema.get("minItems",0) or len(v)>schema.get("maxItems",len(v)):
+            errors.append(at+" array length")
+    if isinstance(v,str) and len(v)<schema.get("minLength",0):
+        errors.append(at+" short string")
+    if isinstance(v,(int,float)) and not isinstance(v,bool):
+        if v < schema.get("minimum",v) or v > schema.get("maximum",v):
+            errors.append(at+" numeric range")
     if isinstance(v,list) and "items" in schema:
         for i, x in enumerate(v):
             shapes(schema["items"],x,f"{at}[{i}]",errors)
@@ -92,10 +107,15 @@ def check(case, result, fields, artifacts):
     require("case_id" in case and case["case_id"] is not None and obj.get("case_id") == case["case_id"]
             and type(obj.get("case_id")) is type(case["case_id"]), "case_id differs or is missing")
     schema = case.get("output_contract")
-    names = fields or declared(schema)
+    names = sorted(set(declared(schema)) | set(fields or []))
+    require(names, "No fields recognized. Read the contract, then provide explicit --fields")
     errors = ["missing field "+k for k in names if k not in obj]
     if isinstance(schema,dict) and isinstance(schema.get("properties"),dict):
         shapes(schema,obj,"$",errors)
+    elif isinstance(schema,dict):
+        for name in names:
+            if name in obj:
+                shapes(schema.get(name),obj[name],"$."+name,errors)
     for filename in artifacts:
         p = (result.parent/filename).resolve()
         if not p.is_relative_to(result.parent.resolve()) or not p.is_file() or not p.stat().st_size:
@@ -118,6 +138,7 @@ def main():
     case = read(args.case)
     if args.mode == "inspect":
         return dict(case_id=case.get("case_id"), top_keys=list(case), output_contract=case.get("output_contract"),
+                    contract_fields=declared(case.get("output_contract")),
                     preview={k:describe(v) for k,v in case.items() if k!="output_contract"},
                     files=inventory(args.case.parent))
     require(args.result, "supply result.json")

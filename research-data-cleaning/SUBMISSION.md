@@ -1,49 +1,62 @@
-# 科研汇总表清洗与核对
+# 科研汇总表清洗与交付 · 2.0.0
 
-版本 1.0.0 · [调用入口](SKILL.md) · [字段规则](references/rules.md) · [材料适配与交付](references/delivery.md)
+[调用入口](SKILL.md) · [运行计划](references/plan.md) · [规则字典](references/rules.md) · [适配说明](references/delivery.md)
 
 ## 好任务
 
-转录论文汇总表时，两个记录可能只差一个单位或一个全角字符。按原字符串去重会多算一条，按组名直接去重又可能吞掉一个批次。把低于检出限的值改成 0 还会改变下游分析的分母。本作品把问题限定为**在工单约束下恢复可判定的表示，明确哪些汇总单元有资格进入下游表**。每一个选择都能回到原值、来源位置和规则。
+当一张论文汇总表被重复转录，两个版本的浓度可能完全等价，但同一行的百分比却互相矛盾。按整行消重会连同有效信息一起删除。若再把未检出和真实零混为一类，报告连可用数值的分母也会错。
 
-适用于有数据字典和指标级质控规则的中小型转录表。无法从既有材料判定的单位、冲突和缺失保留为待核或相应空值状态。不做插补、总体推断或原始实验重建。
+本作品处理数据字典、指标单位及质控规则、清洗工单约束下的转录表。以**源文件、记录号、测量列**定位每个单元，以字典定义的业务键判重。保留原值、候选换算值和准用值。无证据的修复、未报告的测量和冲突均可追踪。适用于中小规模的已发表汇总表。不得从汇总值推断总体或填补无效值。
 
 ## 好作品
 
-把整个目录作为 Skill 加载，入口为 SKILL.md。可向 Agent 提出“按本例工单清洗转录表，保留每个单元的原值和裁决，按 output_contract 生成 result.json 与复核文件”。按案例读取全部原材料。工作区中写明列映射、源位置、大小写策略、每指标换算和界限、重复主键与裁决依据。按原合同导出，不沿用示例列名。
-
-独立运行只需 Python 3.10+ 标准库，无需联网或安装包。脚本与合成示例均在本目录内。进入本目录并选一个不存在的输出目录。Windows 可将 python3 改成 python。
+将此目录作为 Skill 安装，Agent 读取当前材料后把本例规则与输出映射写入 plan.json。仅需 Python 3.10+ 标准库，无在线服务。下列命令从技能目录执行，Windows 可以使用 python。示例输入为 [合成汇总表](examples/table.csv)、[字典与工单](examples/dictionary.md)、[合同](examples/case.json)、[计划](examples/plan.json) 和 [指标配置](examples/rules.json)。
 
 ```sh
-python3 -B scripts/clean.py examples/table.csv examples/rules.json demo-run
-python3 -B scripts/verify.py demo-run --replay
-python3 -B scripts/selftest.py
+python3 -B scripts/case.py inspect examples/case.json
+python3 -B scripts/deliver.py --case examples/case.json --plan examples/plan.json --out demo-run
+python3 -B scripts/deliver.py --case examples/case.json --plan examples/plan.json --out demo-run --check
+python3 -B scripts/case.py check examples/case.json demo-run/result.json --artifacts cleaned.csv quality.json decisions.csv
 ```
 
-最小输入见 [14 行合成转录表](examples/table.csv)、[字典与工单](examples/dictionary.md) 和 [可复制配置](examples/rules.json)。例如表 T2 的 01 行报 0.00200 g/L，02 行报 2.00 µg/mL，组别分别为带空格的 A 和 a。按本例字典两者为同一批次同一汇总单元，换算后都是 2 mg/L。保留 01，将 02 指向 01。另一组 85% 与 92% 冲突，没有优先级则双双隔离。另一批次的 92% 保留。
-
-**示例输出节选，仅用于说明接口**
+示例中，01 行的 0.00200 g/L 和 02 行的 2.00 µg/mL 规范成同一量纲、同一主键下的 2 mg/L，按字典保留 01。09 行的 85% 与 10 行的 92% 同键冲突，另一批次 11 行的 92% 不受影响。12 行 ppm 缺少换算依据。示意输出节选如下，仅用于演示。
 
 ```json
 {
   "case_id": "demo-aggregates",
   "status": "partial",
-  "totals": {
-    "raw": 14, "kept": 10, "eligible": 4, "nulls": 6,
-    "excluded": 1, "review": 3, "groups": 2, "conflicts": 1,
-    "group_members": 4, "warnings_kept": 1
-  }
+  "review": ["09", "10", "12"],
+  "excluded": ["02"],
+  "verification": {"reconciled": true, "checked_cells": 14, "checked_values": 4, "clean_rows": 10}
 }
 ```
 
-clean.csv 给出可裁决的唯一行，eligible.csv 仅含可用值。review.csv 单列待核。actions.csv 与 ledger.jsonl 保留每个原值、候选值、录入位置、原因和去向。report.json 给出字段级与指标级分母、状态、转换和重复组。manifest.json 配合输入快照、原配置和脚本支持复跑。输出目录已存在时拒绝覆盖。若编码、列名、权限或规则出错，按标准错误中的类型和位置修正，在新目录复跑。未知单位不得猜测。
+| 复核问题 | 应查看的交付物 |
+|---|---|
+| 当前合同要求的答案在哪 | result.json，按原键与类型绑定，缺口写入 verification.json |
+| 数据能否用于下游 | cleaned.csv 的值与状态，decisions.csv 的 eligible，audit/core/eligible.csv |
+| 单元格为何改变 | changes.jsonl、duplicates.json 和 audit/source_index.json，按 record 连接原始位置 |
+| 汇总能否重算 | quality.json、quality.md 和 samples.csv。按来源列与指标分别列出分母、空值、警告及受影响 ID |
+| 能否复跑 | manifest.json 列出文件指纹和 replay_argv。audit 下包含原始快照、计划、脚本和逐条审计记录 |
 
-本例有 3 条需人工核查，故状态为 partial。一个软警告保留原数值。可用数值按原 id 为 01→2、03→0、07→4.50、11→92，各自携带单位。6 个空值来自未检出 1、低于检出限 1、缺失 2、无效 2。14 = 10 + 1 + 3，10 = 4 + 6。计数从文件复算，变更原因允许重叠。
+命令返回 0 表示程序完成，结果仍可能因待核项标记为 partial。返回 3 表示合同有未映射或不合规项，保留已生成的证据。返回 2 时检查输入、权限、编码和规则，切换新目录重跑。未知单位、查询失败、材料缺失或相互矛盾的 QC 不可默认为正常值。对特殊文件格式或临床、实验语义没有通用推断能力。需要 PDF、工作簿或数据库时，按实际运行环境另存可复跑适配代码和版本。
 
 ## 好效果
 
-同一份合成输入上，直接逐字段比较整行的基线发现 0 条重复。依据字典归一、统一量纲并按业务键比较后，发现 1 组等价记录和 1 组冲突记录。独立批次没有误合并。对照只测重复识别，不能代表平台基础 Agent 的表现。真实质量与效率增益由平台在固定案例上对照测定。
+第二版将第一版需另行编写的多表投影、逐单元定位、合同导出与回读检查合并到一次执行。每个冲突按指标单独裁决。字节探测仅提供可核实的线索。一个合成记录可以同时有多个问题，最终处置仍只有一种。
 
-`scripts/selftest.py` 内有手算预期与 14 项可重复测试，覆盖零与缺失、非法值、全空、编码与分隔、单位、精度、优先级、时区、分布标记、文件损坏、权限模拟、禁止覆盖、篡改检测和合同类型。`verify.py` 从源文件、动作表、清洗表及日志交叉核算，并可重放比较。它能发现报告与表不一致，无法发现所有字典误读。执行者须按原始字典另行抽核转换方向与科学含义。
+**本地实测，非官方评分**。运行下列命令复查 14 项核心测试与 17 项交付测试。覆盖真零与删失、不同编码、字段冲突、精度、跨文件等价、宽表回填、嵌套 JSON、字节定位、合同缺项、结果篡改、不可写目录及独立进程重放。
 
-维护时先在新配置中注明原规则来源和变更原因，保留旧输入与版本。新增特殊情形先写最小回归断言，再重跑自检和全表核验。脚本没有远端服务、个人路径或随机依赖。复杂工作簿、PDF、数据库由运行环境中获准的工具读取，须另存适配代码和版本。
+```sh
+python3 -B scripts/selftest.py
+python3 -B scripts/test_delivery.py
+python3 -B scripts/compare.py
+```
+
+在专门构造的 9 个边界单元上，按照手写的“语义状态与最终去向均正确”标准，原版命中 6 个，第二版命中 9 个。两个引擎都得到同一组原始记录、同样的字面变体和单位别名。第二版另有显式容差配置和 QC 矛盾检查，修复一条未检出与判废冲突、两条组内差值在工单容差内的记录。该对照只测指定能力，不能外推为准确率或平台增益。
+
+如需复核版本差异，可选用已取得的[第一版固定目录](https://github.com/zhangYN-max/potential-spoon/tree/e9efbf504c4ea925f66e78bfb1b24883b3be43ac/research-data-cleaning)，运行 `python3 -B scripts/compare.py --baseline 可信的第一版目录`。常规使用和第二版自检不依赖该目录。规则改变时先添加边界断言，再复跑与核对源记录。正式三案例和对照组成绩以平台评测为准。
+
+### 方法参考
+
+公开同题项目中，[Lhkbg](https://github.com/Lhkbg/buct-p2-scientific-skills/tree/ddc6b4769198ff5c76fa72a950e03be316217616/submissions/01-data-cleaning) 提供了分类型抽查思路，[LedgerClean](https://github.com/Sumnesoon/bohrium-ledger-clean) 展示了运行计划与交付映射，[paper-data-clean](https://github.com/yeyuetingyan/bohrium-paper2deck/tree/ff7678913588793ff61cf0e096198f53477b34e1/p2/dataclean) 讨论存储故障取证。第二版在本项目第一版基础上独立实现，运行时无需下载上述项目。

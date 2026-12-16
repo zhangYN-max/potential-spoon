@@ -1,0 +1,7 @@
+{
+  "tables":["table.csv"],
+  "rules":"rules.json",
+  "sources":["dictionary.md"],
+  "row_fields":{"record":"id","arm":"key.arm","batch":"key.batch","metric":"metric","value":"value","unit":"unit","state":"state","locator":"location"},
+  "bindings":{"cleaned_data":"rows","excluded":"excluded_ids","review":"review_ids","files":"artifacts"}
+}

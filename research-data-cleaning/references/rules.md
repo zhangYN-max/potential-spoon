@@ -1,6 +1,6 @@
-# 规则接口 1.0
+# 规则接口 2.0
 
-Python 3.10+ 标准库，离线运行。三个脚本须同目录。`clean.py DATA RULES NEW_DIR` 接受有表头的分隔文本与 UTF-8 JSON。按文件顺序确定逻辑记录号，首条为 2，ledger 的 line_end 是源文件结束行号。用 CSV 解析器读取含换行的引号字段。源字节原封保存在 input.csv，即使实际为 TSV 或其他编码。相同配置和输入按同一路径可复现计算表。新一批数据连同历史输入一起重跑，确保跨批次消重。不同批次不得仅按行号合并。
+Python 3.10+ 标准库，离线运行。完整交付用 [deliver.py 计划接口](plan.md)，保持 scripts 中的模块在同一目录。以下为其底层长表计算器 `clean.py DATA RULES NEW_DIR`，接受带表头的分隔文本与 UTF-8 JSON 规则。逻辑记录号从 2 起算。独立运行时，ledger 的 line_end 指原记录结束行号，input.csv 保留源字节。经 deliver.py 投影时两者指中间长表，原始位置和快照分别在 audit/source_index.json 与 audit/source/。增量更新时新旧输入一起重跑，避免遗漏跨文件重复。
 
 ## 由工单建立配置
 
@@ -24,6 +24,17 @@ Python 3.10+ 标准库，离线运行。三个脚本须同目录。`clean.py DAT
 
 ### 每指标规则
 
+第二版在 metrics 的每个指标中增加下列可选项，须注明原字典位置。
+
+| 字段 | 声明示例 | 如何验证 |
+|---|---|---|
+| numeric_markers | `{"-999":"missing"}` | 仅在字典指定为数值码时启用。十进制解析后、处置缺单位和乘因子前比较，-999.0 和 -9.99E2 等值。字面码仍用 markers |
+| unit_aliases | `{"Âµg/mL":"μg/mL"}` | 右侧须为已配置单位。检查源字节和表注，区分 unit_alias、unit_mapping 和真实非恒等运算 unit_conversion。三种标记可重叠 |
+| literal_repairs | `{"\u200b":""}` | 仅对已确认的值字段编码残片逐项替换，保留原串和 encoding_repair 标记。不可用来删除负号、比较符或任意字母 |
+| duplicate_atol, duplicate_evidence | `"duplicate_atol":"0.1","duplicate_evidence":"工单第4条"` | 同键、同其他语义、全观测时要求组内最大值减最小值不超过该指标目标单位的绝对容差。1、1.09、1.18 不能因相邻差小而传递合并。不声明时严格等值 |
+
+字面哨兵和空白先于 substitutions 保护。若原状态为未检出等语义缺失且 QC 另要求判废，两者矛盾时保留 pre_qc_state，标记 qc_disagreement 并隔离。若字典有明确覆盖规则，做有据适配再复算。存在 QC 或其他元数据差异的记录默认不能当作等价。
+
 - `evidence` 与 `target` 必填，分别写来源位置与目标单位。单位符号区分大小写，µ 与 μ 等同，去首尾空白。目标默认恒等。`units` 是源符号到系数的映射，统一为 y = ax + b，例如 `{"g/L":"1000","μg/mL":"1","mg L-1":"1"}`。带偏移写 `[a,b]`。仅确知空单位含义时写 `{"":"1"}`。不要将 ppm、摩尔量或每份用量自动转质量浓度。比例和百分数不得靠大小猜测。
 - `markers` 按修复后的文本精确匹配。支持 missing、not_measured、not_detected、below_lod、not_applicable、suppressed、invalid、unresolved。只在字典确立时将哨兵识别为缺失。零、负数可为真实值。`censor:true` 将带小于号的上界解释为低于检出限，保留界限和限定符，不将界限当点估计。比较符含义不明则待核。
 - 先去外部空白，按 `substitutions` 映射整个单元格的已证实转录异体，再统一全角数字和符号。不得借此填入缺失值。`embedded:true` 支持数值尾部的已知单位，遇到列值与尾缀不一致则隔离。`decimal_comma:true` 表示逗号小数，`grouping` 可指定另一种单字符千位分隔并检查三位分组。歧义格式按行预处理，不全表猜测。
@@ -31,6 +42,8 @@ Python 3.10+ 标准库，离线运行。三个脚本须同目录。`clean.py DAT
 - 默认不使用分布判断。工单明确需要且数据同质时，`distribution: {"by":["metric","batch"],"min_n":8,"evidence":"工单位置"}` 对保留的可用值按组作线性分位数位置 (n−1)p，标记 Q1−1.5 IQR 与 Q3+1.5 IQR 之外的点。样本不足或四分位距为零时记录跳过原因。只作质量提示，绝不据此删值或对异质汇总表做总体推断。
 
 ### 消重与输出
+
+顶层 `duplicate_mode` 默认 `resolve`，仅在工单认可等价消重时使用。若证据只支持标记而不允许合并，改为 `review_all`，不设 prefer。此时所有重复组成员均留在 all_rows 和 decisions.csv，清洗保留表不采纳它们。若工单要求保留全部候选的原始数值供复核，用 raw_value 或原快照，并明确其未获准进入分析。
 
 版本列若仅用于排序，需同时列入 `ignore`。例如 `"ignore":["revision"]` 使两个不同版本的相同观测归为等价。仅设置 prefer.column 而不忽略版本时，版本本身的差异仍按元数据冲突计数，虽然仍可选出优先版本。科学含义有差异的批次或时间点应纳入 key，不能用版本排序覆盖。
 

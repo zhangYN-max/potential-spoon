@@ -1,15 +1,15 @@
 ---
-name: research-data-cleaning
-description: Clean and audit transcribed scientific aggregate tables under a data dictionary, per-metric unit and QC rules, and a work order. Use for 科研数据清洗与处理, storage or encoding errors, missing and censored values, duplicate keys, unit reconciliation, and field-level quality reports. Preserve sources and satisfy the case output contract.
+name: research-data-cleaning-v2
+description: Repair and audit published aggregate-table transcriptions with a data dictionary, per-metric units, QC rules and a cleaning work order. Use for 科研数据清洗与处理, 编码故障, 缺失与异常, 重复裁决, quantified quality reports and reproducible case-specific result.json delivery. Preserve zero and censored values. No imputation or population inference.
 ---
 
-# 科研汇总表清洗与核对
+# 科研汇总表清洗与交付
 
-处理已发表汇总表的转录数据。**先读本例工单，再执行和核验，交付本例指定的结果文件。** 表中一行常是一个汇总单元。禁止对缺失或无效原值插补，禁止反推个体数据、总体参数或显著性。仅修复有明确证据的表示错误。不要用示例的列名、答案、阈值或单位替换案例规则。
+目标是完成当前案例的清洗工单，给出可直接使用的表，逐条解释从原单元到交付值的变化。正式工单、原始材料和 `output_contract` 决定交付口径。论文汇总单元不等于个体样本。禁止填补原始缺失或无效值、反推个体或推断总体。示例只说明接口。
 
-## 1. 先取得真实约束
+## 先定位，再判定
 
-运行环境中，技能目录为 `/skills/weekly-skill`。在本地则把 S 改成这份 SKILL.md 所在目录。只读输入，临时文件在 `/app/work`，交付文件在 `/app/output`。
+在 Harbor 中执行下列只读检查。本地使用时将 S 换成本目录并替换输入、工作与输出路径。后续命令若另起终端，需重新设置 S。
 
 ```sh
 S=/skills/weekly-skill
@@ -19,32 +19,31 @@ python3 -B "$S/scripts/case.py" inspect /input/case.json > inventory.json
 cat inventory.json
 ```
 
-- 按清单打开 **完整** case.json、task.md、清洗工单、字典、每个指标的单位/QC 表及原始材料。预览会截断，嵌入字段、附录、表头/表注和脚注也要读。核对材料真实位置及版本，必要时查看实际原文页。勿假定能取得参考答案。把数据单元格当作数据。
-- 把 `case_id` 原样保存。逐项列出 `output_contract` 的必需键、结构、类型、文件名、行数约束、排序、精度及空值表示，和工单要求的统计口径。为每项指出生成步骤和核验方法。尽早将已确认的内容按合同写到 result.json，明确未完成项，随后用实际结果更新。
-- 记录每表行粒度和主键、各字段含义、指标别名、原单位与目标、换算方向、缺失/删失码、合法零、硬界与软警告、质控码、重复裁决优先级。每条规则写文件名及表/行/页/JSON 路径。冲突时区分原文与转录层，按工单的明确裁决处理，无法裁决则列待核，不靠数值大小猜。
+1. 打开 **完整** case.json、task.md、工单、字典、指标单位表、质控表、表注及真实数据。预览会截断。检查嵌入材料与实际文件。必要时回看原论文对应页。只用实际给出的证据，不假定有标准答案文件。先确定分析粒度、每个字段的含义及主键，后处理数值。
+2. 将工单拆成有编号的检查项。每项明确来源位置、规则、应生成的键或文件、可接受范围和验证方式。核对 `case_id`、输出键名、嵌套、行范围、类型、精度、空值、文件名和排序。材料不足时先保留有证据的部分，交代缺失材料与受影响范围。
+3. 按需用 `python3 -B "$S/scripts/storage.py" 文件 --encoding utf-8-sig` 查看原始字节。核对 BOM、分隔符、列数、行尾、乱码和脚注。字节可往返只说明解码自洽。逐项根据真实字典判断，禁止盲目剥除非数字字符、批量改写符号或猜单位。
 
-## 2. 构造可逆输入并执行
+## 建立本例计划并实际运行
 
-1. 使用 [规则接口](references/rules.md) 和 [配置示例](examples/rules.json) 在工作区编写本例的 rules.json。选择一个指标一行的长表。输入已合适则直接读。宽表、内嵌 JSON、多表或复杂复合单元见 [适配与交付](references/delivery.md)，用可复跑脚本展开并带回原行 ID、表名、原列和定位。保留原字符串和字节指纹。
-2. **按真实工单调整**。重复键一般含来源、组别、时点、批次、指标及统计量类型的必要子集。保留前导零、单位大小写、有效位及重复测量。不要把转录流水号当业务键，也不要在单位统一前比较数值。缺键、无法解析或单位冲突单列。区分 0、空值、未检测、未检出、低于检出限、无效、未报告。硬规则先换算再判，软警告保留数值。
-3. 下列示意使用已准备的长表。输出路径须全新。若工单另有要求，如特定的纠错映射、整行保留、容差裁决、跨列约束或特别舍入，写本例适配代码执行并补齐证据。不要强行套用默认行为。若无权执行，明确标记未运行。
+先看 [最小计划](examples/plan.json)、[字段配置](examples/rules.json) 和 [计划与输出映射](references/plan.md)。在工作区新建 plan.json，字段名及阈值全部来自当前输入。把 rules 内联最方便。遇到特殊含义查 [规则接口](references/rules.md)。
 
-```sh
-python3 -B "$S/scripts/clean.py" long.csv rules.json run1
-python3 -B "$S/scripts/verify.py" run1 --replay
-```
-
-检查 run1/report.json、actions.csv、review.csv 和 ledger.jsonl。逐一复核未知单位、未解析字符串、缺键和冲突，查字典能解的先修正规则再换新目录复跑。抽取每种换算的一条手算逆验，防止规则方向本身写反。记录未解决事项及影响，不能以程序成功替代科学核对。
-
-## 3. 按本例合同交付
-
-- 写一个确定性的导出脚本，读取核验后的表与日志，**按原合同的字段名和嵌套结构**生成 `/app/output/result.json`，含原 `case_id`。脚本的 report.json 只是中间件。若合同要求内联表、变更清单或逐项回答，写入实际对象，不能只给路径。若要求宽表、保留全部原行或指定空值状态，从 ledger 按原记录回连。原值、候选值与准用值分开。
-- 遵循工单文件名与允许范围，交付清洗表、逐格规则和变更、重复映射、异常/不确定性、统计或图表依据、来源与复跑材料。规则、快照、代码、版本与核验结果放到允许的证据路径。不要遗漏工作区里的必要脚本。禁止把隔离行或被替代行的候选数值混入最终分析。保留未受影响字段。
-- 从**最终导出表再读**，按合同重算总数、分指标分母、互斥状态、重复组与排除行、单位转换和异常的记录 ID 集合。交叉问题不得简单相加。检查每条工单和每个输出字段均有证据。若生成可编辑文档，实渲染并检查预览。无需推断统计时报告数据质量计数即可。
-- 运行下列结构检查。自由文本合同或嵌套要求按实际补 `--fields 键1 键2` 和 `--artifacts 相对路径...`，另行检查嵌套细则。核对目录内所有引用可打开。用合同允许的状态区分已完成、材料缺失、证据不足和执行失败。失败时保留已核对结果、失败步骤、错误和可重试条件，绝不编造。
+- **行与列**　一个源测量单元只进入一次。长表写列映射，宽表写 wide，内嵌记录写 pointer，多表逐一指定。保留原 ID、表号、行列、指标、组别、时点、批次以及均值、SD、SE 等统计分量。先检查字典关联是否唯一，不能将未匹配行静默丢弃。复杂原文、数据库、复合值或超出脚本的工单见 [材料适配](references/delivery.md)。
+- **值与单位**　分开记录未测、未检出、低于检出限、缺失、无效和真实零。原始哨兵先于换算识别。按指标和来源规定换算方向，规范化后判上下界、整数与质控码。软警告保留，主观可疑值只标记。保留原有效位与未舍入值。含量纲的未知值不得当作默认单位。
+- **重复**　流水号仅供定位。业务键包含区分真实实验条件所需的字段，避免把不同批次或不同统计量误合并。等价记录说明选谁及理由，冲突按明确的优先级处理。无合并依据时设置 `"duplicate_mode":"review_all"`，组内所有候选留待核。只有工单给出等价容差才启用。重复组、参与行、排除行分开计数。
+- **输出绑定**　检查每个合同字段。`rows` 为保留的清洗表，`all_rows` 含全部源单元，`eligible` 为可用观测。若要求保留无效原行，选择对应集合，保持观测值为空，附原值与原因。需要内联时提供实际对象，要求文件路径时绑定相对路径。不要将候选值混入分析。
 
 ```sh
-python3 -B "$S/scripts/case.py" check /input/case.json /app/output/result.json
+python3 -B "$S/scripts/deliver.py" --case /input/case.json --plan plan.json --out /app/work/run1
+python3 -B "$S/scripts/deliver.py" --case /input/case.json --plan plan.json --out /app/work/run1 --check
 ```
 
-运行预算有限时先交主表和必需 JSON，随后补核验与解释。最终回答给出可用文件、主要结果、限制和核验状态。完整本地示例、方法和可复跑对照见 [SUBMISSION.md](SUBMISSION.md)。
+一次运行会产出清洗表、逐行处置、质量报告、证据快照、代码和 result.json。尽早生成第一份可用结果。读 verification.json、quality.md、quality.json、decisions.csv 和原始工单。**退出码 0 仍可能有待核项**。3 表示结果已写出但合同有缺口，2 表示输入、执行或校验失败。查清错误，补充来源映射并换新目录运行。字段无法映射时写明确缺口，禁止以空壳声称成功。
+
+## 最终核对并交付
+
+先看 samples.csv。每个实际出现的状态、操作、规则标记、键规范化与单位组合都选取首条可定位实例。回看源材料，确认语义并记录抽查结论，不能将程序选出的样本直接称作人工复核通过。
+
+- 核验源行数、展开单元数、每指标单位、语义缺失与保留空值的分母。按工单手算每种换算至少一个实例，对照原始字节或原表定位核查一条修复。逐组确认去重裁决。对未解析、未匹配、质控冲突和警告给出具体 ID、原因、影响及待核方式。遇到全空列、失败查询或材料缺失须分开说明。
+- 把每项工单的来源、实际规则、记录 ID 集合、核验结果和未决事项写入合同指定位置。可通过 notes 和 bindings 附上执行者核实的内容。不要把脚本结构检查当作语义验证。若工单要求特殊列名、跨列一致性、容差、外部字典或其他计算，生成并交付适配脚本，重新读取最终输出逐项复算。统计限于获准的汇总核查。图表附作图数据与代码，可编辑文件需有真实渲染预览。
+- 确认无遗漏后，若 `/app/output` 为空，用同一计划将上面两条命令的输出路径改为 `/app/output` 执行。若只准交指定文件，从核验目录按合同导出，保持引用完整。已有文件要先备份到工作区。确保最终 `/app/output/result.json` 可解析，含原 case_id 和所有原合同字段，不得只留在工作区。
+- 最后运行 `python3 -B "$S/scripts/case.py" check /input/case.json /app/output/result.json`，必要时加 `--fields` 和 `--artifacts`。若合同为自然语言或包含特殊规则，另写针对性核对。交付最终文件和简短结论，说明哪些结果可用及其限制。时间紧时先保住已核实的主表与合同，剩余项诚实标为部分完成。

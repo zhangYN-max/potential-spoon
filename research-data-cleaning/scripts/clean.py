@@ -16,16 +16,17 @@ from datetime import datetime, timezone
 from decimal import Decimal, Inexact, localcontext
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 NUMBER = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
 MISSING = {"missing", "not_measured", "not_detected", "below_lod", "not_applicable", "suppressed"}
 STATES = MISSING | {"invalid", "unresolved"}
 FIELDS = {"case_id", "dictionary", "workorder", "key", "metric", "value", "unit", "id", "source",
           "normalize", "aliases", "ignore", "markers", "metrics", "encoding", "delimiter", "prefer",
-          "quality", "distribution", "key_missing"}
+          "quality", "distribution", "key_missing", "duplicate_mode"}
 METRIC_FIELDS = {"evidence", "target", "units", "markers", "hard", "warn", "integer",
                  "decimal_comma", "grouping", "substitutions", "embedded", "censor", "valid_set",
-                 "open_min", "open_max", "places"}
+                 "open_min", "open_max", "places", "numeric_markers", "unit_aliases",
+                 "duplicate_atol", "duplicate_evidence", "literal_repairs"}
 OPS = {"strip", "nfkc", "spaces", "casefold", "utc"}
 
 
@@ -82,7 +83,7 @@ def bounds(value, interval, spec=None):
 def validate(c, header):
     require(isinstance(c, dict) and not set(c)-FIELDS, f"unknown config fields: {set(c)-FIELDS}")
     for k in ("case_id", "dictionary", "workorder", "key", "metric", "value", "metrics"):
-        require(c.get(k), f"required: {k}")
+        require(c.get(k) not in (None, "") if k == "case_id" else c.get(k), f"required: {k}")
     keys, m, v, u = c["key"], c["metric"], c["value"], c.get("unit")
     require(isinstance(keys, list) and len(set(keys)) == len(keys) and m in keys, "key must include metric")
     require(v not in keys and u not in keys and v != u, "measures and units are not entity keys")
@@ -99,13 +100,16 @@ def validate(c, header):
     for k, mapping in c.get("aliases", {}).items():
         require(all(isinstance(s, str) for s in mapping.values()), "non-text alias: " + k)
     require(set(c.get("key_missing", {})) <= set(keys), "key_missing must reference key fields")
+    require(c.get("duplicate_mode","resolve") in ("resolve","review_all"),"unknown duplicate mode")
     if c.get("prefer"):
+        require(c.get("duplicate_mode")!="review_all","review_all is incompatible with priority selection")
         p = c["prefer"]
         require(set(p) <= {"column", "order", "valid_first", "evidence"} and p.get("evidence"),
                 "priority requires workorder evidence")
         if "column" in p:
             columns.add(p["column"])
             require(p["order"] and len(set(p["order"])) == len(p["order"]), "bad priority order")
+        require(type(p.get("valid_first", False)) is bool, "valid_first must be boolean")
         require("column" in p or p.get("valid_first") is True, "empty priority")
     if c.get("distribution"):
         d = c["distribution"]
@@ -121,6 +125,19 @@ def validate(c, header):
         for flag in ("decimal_comma", "integer", "censor", "open_min", "open_max", "embedded"):
             require(flag not in spec or type(spec[flag]) is bool, "expected boolean for " + flag)
         require(set({**c.get("markers", {}), **spec.get("markers", {})}.values()) <= STATES, "invalid marker")
+        numcodes = spec.get("numeric_markers", {})
+        require(len(set(map(number,numcodes))) == len(numcodes) and set(numcodes.values()) <= STATES,
+                "duplicate or invalid numeric marker")
+        if "duplicate_atol" in spec:
+            require(number(spec["duplicate_atol"]) >= 0 and spec.get("duplicate_evidence"),
+                    "duplicate_atol needs a nonnegative tolerance and evidence")
+        for src, dest in spec.get("literal_repairs", {}).items():
+            require(src and isinstance(dest,str) and not NUMBER.fullmatch(src),
+                    "literal_repairs is for documented encoding fragments")
+        for src, dest in spec.get("unit_aliases", {}).items():
+            mapping = conversions(spec)
+            require(unit(dest) in mapping and mapping.get(unit(src),mapping[unit(dest)])==mapping[unit(dest)],
+                    "unit alias missing or contradicts transform")
         for kind in ("hard", "warn"):
             a, b = spec.get(kind, [None, None])
             for x in (a, b):
@@ -210,10 +227,21 @@ def measure(r, c, spec):
     raw = r["raw"]
     initial = raw[c["value"]]
     s = initial.strip()
-    s = spec.get("substitutions", {}).get(s, s)
+    markers = {**c.get("markers", {}), **spec.get("markers", {})}
+    if not s or s in markers:
+        r["lexeme"] = s
+        r["state"] = markers.get(s, "missing")
+        r["reasons"].append("marker" if s in markers else "blank")
+        return
+    for broken, replacement in spec.get("literal_repairs", {}).items():
+        if broken in s:
+            r["reasons"].append("encoding_repair")
+            s = s.replace(broken,replacement)
+    if s in spec.get("substitutions", {}):
+        r["reasons"].append("substitution")
+        s = spec["substitutions"][s]
     s = s.translate(str.maketrans("０１２３４５６７８９−－＋．，Ｅｅ", "0123456789--+.,Ee"))
     r["lexeme"] = s
-    markers = {**c.get("markers", {}), **spec.get("markers", {})}
     if not s or s in markers:
         r["state"] = markers.get(s, "missing")
         r["reasons"].append("marker" if s in markers else "blank")
@@ -221,6 +249,12 @@ def measure(r, c, spec):
     symbols = conversions(spec)
     supplied = raw[c["unit"]] if c.get("unit") else ""
     symbol = unit(supplied)
+    aliases = spec.get("unit_aliases", {})
+    if supplied in aliases or symbol in aliases:
+        symbol = unit(aliases.get(supplied,aliases.get(symbol)))
+        r["reasons"].append("unit_alias")
+    for src, dest in aliases.items():
+        symbols[unit(src)] = symbols[unit(dest)]
     if spec.get("embedded") and not NUMBER.fullmatch(s):
         matches = [sym for sym in symbols if sym and not sym[0].isdigit() and unit(s).endswith(sym)]
         if matches:
@@ -235,13 +269,6 @@ def measure(r, c, spec):
         r["state"] = markers[s]
         r["reasons"].append("marker")
         return
-    if symbol not in symbols:
-        r["reasons"].append("unknown_unit")
-        return
-    a, b = symbols[symbol]
-    r["transform"] = {"from": symbol, "scale": str(a), "offset": str(b), "to": spec["target"]}
-    if symbol != unit(spec["target"]) or supplied != spec["target"]:
-        r["reasons"].append("unit_mapping")
     sign = re.match(r"^(<=|>=|<|≤|>|≥)\s*", s)
     if sign:
         s = s[sign.end():]
@@ -249,12 +276,29 @@ def measure(r, c, spec):
         x = parse_decimal(s, spec)
     except ValueError:
         r["reasons"].append("unparsed_number")
+        if symbol not in symbols:
+            r["reasons"].append("unknown_unit")
         return
+    r["parsed"] = str(x)
+    if not sign:
+        for token, state in spec.get("numeric_markers", {}).items():
+            if number(token) == x:
+                r["state"] = state
+                r["reasons"].append("numeric_marker")
+                return
+    if symbol not in symbols:
+        r["reasons"].append("unknown_unit")
+        return
+    a, b = symbols[symbol]
+    r["transform"] = {"from": symbol, "scale": str(a), "offset": str(b), "to": spec["target"]}
+    if symbol != unit(spec["target"]) or supplied != spec["target"]:
+        r["reasons"].append("unit_mapping")
+    if (a,b) != (1,0):
+        r["reasons"].append("unit_conversion")
     with localcontext() as ctx:
         ctx.prec = 1100
         ctx.traps[Inexact] = True
         y = x*a+b
-        r["parsed"] = str(x)
         r["converted"] = plain(y)
         if sign:
             r["qualifier"] = sign[1]
@@ -308,7 +352,11 @@ def interpret(record, c):
                 dispositions.append(disposition)
     if dispositions:
         r["pre_qc_state"] = r["state"]
-        r["state"] = dispositions[0] if len(set(dispositions)) == 1 else "unresolved"
+        if r["state"] in MISSING and any(x != r["state"] for x in dispositions):
+            r["reasons"].append("qc_disagreement")
+            r["state"] = "unresolved"
+        else:
+            r["state"] = dispositions[0] if len(set(dispositions)) == 1 else "unresolved"
         r["value"] = None
     if r["state"] == "unresolved":
         r["action"] = "review"
@@ -323,6 +371,20 @@ def signature(r, c):
     else:
         x = (r["raw"][c["value"]], r["raw"].get(c.get("unit")))
     return r["state"], x, dumps(extras)
+
+
+def compare_group(items, c):
+    sigs = {signature(r,c) for r in items}
+    if len(sigs)==1:
+        return "equivalent"
+    rule = c["metrics"][items[0]["metric"]]
+    if "duplicate_atol" in rule and {s[0] for s in sigs}=={"observed"} and len({s[2] for s in sigs})==1:
+        xs = [s[1] for s in sigs]
+        with localcontext() as ctx:
+            ctx.prec=1100
+            if max(xs)-min(xs) <= number(rule["duplicate_atol"]):
+                return "within_tolerance"
+    return "conflict"
 
 
 def reconcile(rows, c):
@@ -342,13 +404,17 @@ def reconcile(rows, c):
             ranks = {v: i for i, v in enumerate(p["order"])}
             best = min(ranks.get(r["raw"][p["column"]], len(ranks)) for r in pool)
             pool = [r for r in pool if ranks.get(r["raw"][p["column"]], len(ranks)) == best]
-        same = len({signature(r, c) for r in pool}) == 1
+        same = compare_group(pool,c) != "conflict"
         exact = len({dumps(r["raw"]) for r in items}) == 1
-        equivalent = len({signature(r, c) for r in items}) == 1
+        kind = "exact" if exact else compare_group(items,c)
         winner = pool[0] if same and all(r["action"] == "keep" for r in pool) else None
-        kind = "exact" if exact else "equivalent" if equivalent else "conflict"
+        if c.get("duplicate_mode")=="review_all":
+            winner=None
         k = len(duplicates)+1
-        why = "unresolved" if not winner else "first_equivalent" if equivalent and pool == items else "documented_priority"
+        why = "unresolved" if not winner else "documented_priority" if pool != items else (
+            "first_within_tolerance" if kind == "within_tolerance" else "first_equivalent")
+        if c.get("duplicate_mode")=="review_all":
+            why="workorder_review_all"
         duplicates.append(dict(group=k, key=items[0]["key"], kind=kind, records=[r["record"] for r in items],
                                winner=winner["record"] if winner else None, decision=why))
         for r in items:
