@@ -1,0 +1,4 @@
+field,type,unit,meaning,source,missing,min,max,levels
+sample,id,1,独立样品编号,示例采集表第1列,,,,
+arm,category,1,工艺组别,示例采集表第2列,,,,New|Ref
+reading,numeric,mm,厚度,示例采集表第3列,NA|-999,0,100,

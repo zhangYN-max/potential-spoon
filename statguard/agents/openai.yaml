@@ -1,0 +1,4 @@
+interface:
+  display_name: "StatGuard 科研统计复核"
+  short_description: "从字典、原始测量与数据库到可复算的统计量、区间、图表和结论"
+  default_prompt: "使用 $statguard 分析这份科研数据，按任务与字典核对字段，交付可复核的统计结果。"

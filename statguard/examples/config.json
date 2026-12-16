@@ -1,0 +1,21 @@
+{
+  "case_id": "synthetic-demo",
+  "key": ["sample"],
+  "duplicates": "unique_key",
+  "duplicate_basis": "示例记录方案规定每样品仅一次测量，同一编号的完全重复系重复导出。",
+  "seed": 42,
+  "alpha": 0.05,
+  "adjust": "holm",
+  "analyses": [
+    {
+      "kind": "independent",
+      "question": "两种工艺的平均厚度相差多少？",
+      "y": "reading",
+      "group": "arm",
+      "order": ["New", "Ref"],
+      "estimand": "mean",
+      "basis": "示例采集方案第1条，每行对应不同独立样品，重复导出按样品键处理。",
+      "min_effect": 2
+    }
+  ]
+}

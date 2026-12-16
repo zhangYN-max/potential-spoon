@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StatGuard internal analysis result, before task-specific projection",
+  "type": "object",
+  "required": [
+    "case_id",
+    "version",
+    "status",
+    "analyses",
+    "warnings",
+    "uncertainty",
+    "sources"
+  ],
+  "properties": {
+    "case_id": {
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "status": {
+      "enum": [
+        "SUCCESS",
+        "PARTIAL",
+        "NEEDS_CONFIRMATION",
+        "NOT_APPLICABLE",
+        "INSUFFICIENT_DATA",
+        "MISSING_INPUT",
+        "VALIDATION_FAILED",
+        "EXECUTION_ERROR"
+      ]
+    },
+    "sources": {
+      "type": "object"
+    },
+    "uncertainty": {
+      "type": "array"
+    },
+    "warnings": {
+      "type": "array"
+    },
+    "analyses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "warnings",
+          "assumptions",
+          "tests",
+          "plan"
+        ],
+        "properties": {
+          "tests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "method",
+                "statistic",
+                "df",
+                "p",
+                "estimate",
+                "ci",
+                "effect",
+                "direction",
+                "claim",
+                "p_adjusted",
+                "family",
+                "evidence",
+                "reject"
+              ],
+              "properties": {
+                "p": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "p_adjusted": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "ci": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
