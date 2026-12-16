@@ -1,0 +1,16 @@
+{
+  "case_id": "example-sort",
+  "task": "示例。向系统组作 2 分钟汇报，含结果原表和限制。",
+  "output_contract": {
+    "fields": [
+      "case_id",
+      "status",
+      "main_result",
+      "scope",
+      "presentation",
+      "evidence_map",
+      "uncertainty",
+      "change_log"
+    ]
+  }
+}

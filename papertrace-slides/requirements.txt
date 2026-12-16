@@ -1,0 +1,7 @@
+# Python 3.10+; use installed compatible libraries when offline.
+python-pptx==1.0.2
+Pillow>=9.5
+lxml>=4.9
+XlsxWriter>=3
+# PDF without Poppler: optional pdfplumber and pypdfium2
+# Optional JSON Schema validation: jsonschema>=4.18
