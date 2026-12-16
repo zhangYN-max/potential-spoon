@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "assets": {
+    "specimen": {"file":"sample.svg","source":"illustrative input","allowed":"scale uniformly"},
+    "optics": {"file":"viewer.svg","source":"illustrative input","allowed":"scale uniformly"}
+  },
+  "stage_map": {"sample":"specimen","record":"optics"},
+  "style": {
+    "font":"Arial, sans-serif", "background":"#FFFFFF", "label_offset":28,
+    "type": {
+      "label":{"size":22,"weight":600,"color":"#173451"},
+      "title":{"size":24,"weight":700,"color":"#173451"}
+    },
+    "lines":{"main":{"width":3,"color":"#087E80","gap":10,"head":14}}
+  },
+  "figures": [
+    {
+      "id":"horizontal","size":[660,340],"title":"Specimen imaging",
+      "expect":{"direction":"LR","order":["s","v"],"counts":{"sample":1,"record":1},
+                "bindings":{"s":"sample","v":"record"},"links":[["s","v"]],"texts":["A   Imaging","Sample","Camera"]},
+      "nodes":[
+        {"id":"s","stage":"sample","box":[76,82,156,156],"label":"Sample"},
+        {"id":"v","stage":"record","box":[428,82,156,156],"label":"Camera"}
+      ],
+      "edges":[{"from":"s","to":"v"}],
+      "texts":[{"text":"A   Imaging","at":[32,46],"role":"title","anchor":"start"}]
+    },
+    {
+      "id":"vertical","size":[380,570],"title":"Specimen imaging",
+      "expect":{"direction":"TB","order":["s","v"],"counts":{"sample":1,"record":1},
+                "bindings":{"s":"sample","v":"record"},"links":[["s","v"]],"texts":["B   Imaging","Sample","Camera"]},
+      "nodes":[
+        {"id":"s","stage":"sample","box":[44,86,156,156],"label":"Sample","at":[272,172]},
+        {"id":"v","stage":"record","box":[44,356,156,156],"label":"Camera","at":[272,442]}
+      ],
+      "edges":[{"from":"s","to":"v"}],
+      "texts":[{"text":"B   Imaging","at":[32,46],"role":"title","anchor":"start"}]
+    }
+  ]
+}
