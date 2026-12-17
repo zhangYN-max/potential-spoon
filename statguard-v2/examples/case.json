@@ -1,0 +1,1 @@
+{"case_id":"demo","output_contract":{"type":"object","required":["case_id","n","estimate","p","status","risks"],"properties":{"case_id":{"type":"string"},"n":{"type":"integer"},"estimate":{"type":"number"},"p":{"type":"number"},"status":{"type":"string"},"risks":{"type":"array"}}}}

@@ -1,0 +1,25 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"StatGuard 2.0 confirmed plan, structural subset",
+  "type":"object",
+  "required":["case_id","plan_status","source","fields","analyses"],
+  "properties":{
+    "case_id":{"type":["string","integer"]},
+    "plan_status":{"const":"CONFIRMED"},
+    "seed":{"type":"integer","minimum":0},
+    "root":{"type":"string"},
+    "reps":{"type":"integer","minimum":200,"maximum":20000},
+    "alpha":{"type":"number","exclusiveMinimum":0,"exclusiveMaximum":1},
+    "source":{"type":"object","required":["path"],"properties":{"path":{"type":"string"},"header":{"type":"boolean"}}},
+    "key":{"type":"array","items":{"type":"string"},"uniqueItems":true},
+    "fields":{"type":"object","additionalProperties":{"type":"object","required":["type"],"properties":{
+      "type":{"enum":["numeric","category","ordinal","id","date","review","text"]},
+      "unit":{"type":"string"},"basis":{"type":"string"},"missing":{"type":"array"},"scale":{"type":"object"}
+    }}},
+    "analyses":{"type":"array","minItems":1,"items":{"type":"object","required":["kind","y"],"properties":{
+      "kind":{"enum":["describe","independent","paired","categorical","mcnemar","ols","logit","correlation"]},
+      "y":{"type":"string"},"group":{"type":"string"},"basis":{"type":"string"},
+      "order":{"type":"array","items":{"type":"string"}},"adjust":{"enum":["none","holm","bh","bonferroni"]}
+    }}}
+  }
+}

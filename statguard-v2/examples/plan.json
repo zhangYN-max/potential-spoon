@@ -1,0 +1,7 @@
+{
+ "case_id":"demo","plan_status":"CONFIRMED","root":".",
+ "source":{"path":"records.csv","header":true},"key":["id"],
+ "fields":{"id":{"type":"id"},"group":{"type":"category","levels":["A","B"]},
+           "y":{"type":"numeric","unit":"s","basis":"recording duration","missing":["NA"]}},
+ "analyses":[{"kind":"independent","group":"group","order":["A","B"],"y":"y","unit_id":"id","estimand":"mean","basis":"one reading per independently sampled id, duration difference A minus B"}]
+}

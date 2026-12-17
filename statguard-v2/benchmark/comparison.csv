@@ -1,0 +1,7 @@
+case,condition,n,numeric_correct,numeric_total,case_id_ok,terms_ok,report,png_count,tool_calls_self_report,seconds_approx,scan_workaround,strict_audit,risks_handled,evidence
+A,control,71,10,10,true,true,true,2,11,235,NA,NA,dependent batches and missing duplicate and curvature,analysis.py + diagnostics.csv + leave_batch_out.csv
+A,treatment,71,10,10,true,true,true,5,14,337,yes,pass,dependent batches and missing duplicate and curvature,plan.json + calculation.json + diagnostics.md + audit_report.json
+B,control,48,15,15,true,true,true,1,10,278,NA,NA,retain equal records and recompute both scenarios and correct pairs,evidence.json + processing_log.md
+B,treatment,48,15,15,true,true,true,3,13,300,yes,pass,retain equal records and recompute both scenarios and correct pairs,calculation.json + verify.py + audit_report.json
+C,control,40,25,25,true,true,true,1,8,251,NA,NA,join inflation units endpoint denominators and separate families,processing_log.json + analysis.py
+C,treatment,40,25,25,true,true,true,6,14,365,yes,pass,join inflation units endpoint denominators and separate families,analysis/query_0.csv + verification.json + audit_report.json
