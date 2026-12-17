@@ -36,6 +36,7 @@ def checkpoint_key(plan, root, run):
             "adjust",
             "question",
             "independent_rows",
+            "delivery", "primary_id", "limitations", "crosscheck", "sensitivity",
         )
     }
     files = [root / s["path"] for s in plan["sources"]]
@@ -99,10 +100,14 @@ def pipeline(args):
         "sources.json",
         "aligned.csv",
         "membership.csv",
+        "exclusions.csv",
         "statistics.csv",
         "tests.json",
         "checkpoint.json",
         "rules.json",
+        "robustness.json",
+        "robustness",
+        "preflight.json",
     }
     if any((out / n).exists() for n in reserved):
         raise FileExistsError(
@@ -142,6 +147,12 @@ def pipeline(args):
             case = read(root / plan["case"])
             if case["case_id"] != run["case_id"]:
                 raise ValueError("case_id does not match input case")
+            if "delivery" in plan:
+                from contract import initialize
+
+                initialize(case, out)
+        elif "delivery" in plan:
+            raise ValueError("delivery requires a case path")
         elif (out / "result.json").is_file() and read(out / "result.json").get("case_id") != run[
             "case_id"
         ]:
@@ -151,7 +162,7 @@ def pipeline(args):
             "python": platform.python_version(),
             "sqlite": sqlite3.sqlite_version,
         }
-        for dep in ("numpy", "pandas", "scipy", "matplotlib", "openpyxl", "jsonschema"):
+        for dep in ("numpy", "pandas", "scipy", "matplotlib", "Pillow", "openpyxl", "jsonschema"):
             try:
                 env[dep] = importlib.metadata.version(dep)
             except importlib.metadata.PackageNotFoundError:
@@ -168,7 +179,7 @@ def pipeline(args):
 
         check_keys(
             plan,
-            "case_id case dictionary task question sources columns rules summaries contrasts tests adjust plots independent_rows decisions",
+            "case_id case dictionary task question sources columns rules summaries contrasts tests adjust plots independent_rows decisions delivery primary_id limitations crosscheck sensitivity",
             "plan",
         )
         write(out / "rules.json", {k: plan.get(k) for k in ("columns", "rules", "decisions")})
@@ -192,6 +203,9 @@ def pipeline(args):
             stage("read")
             df = load_sources(plan, root, out, run, note)
             run["raw_n"] = len(df)
+            from preflight import inspect_table
+
+            write(out / "preflight.json", inspect_table(df, plan))
             stage("clean")
             df = clean(df, plan, run, out, note)
             run["clean_n"] = len(df)
@@ -207,7 +221,7 @@ def pipeline(args):
                 "steps",
                 "notes",
             )
-            files = ["aligned.csv", "steps.json", "sources.json", "cleaned.csv", "changes.csv"]
+            files = ["aligned.csv", "steps.json", "sources.json", "cleaned.csv", "changes.csv", "preflight.json"]
             files += paths(out, ["snapshots", "raw", "queries"])
             reusable = bool(key) and all(s["status"] == "ok" for s in run["sources"])
             write(
@@ -221,6 +235,11 @@ def pipeline(args):
             )
         stage("analysis")
         analyze(df, plan, out, run, note)
+        if "crosscheck" in plan or "sensitivity" in plan:
+            stage("robustness")
+            from robustness import run_extras
+
+            run_extras(out, run, plan, note)
         stage("plots")
         write(out / "report.md", report(run, plan))
         seen = set()
@@ -243,7 +262,7 @@ def pipeline(args):
             run["status"] = "partial"
             write(out / "report.md", report(run, plan))
         stage("done")
-        files = paths(out, ["figures", "raw", "snapshots", "queries", "code"]) + [
+        files = paths(out, ["figures", "raw", "snapshots", "queries", "code", "robustness"]) + [
             n for n in reserved if (out / n).is_file()
         ]
         write(
@@ -256,6 +275,17 @@ def pipeline(args):
         )
         if "case" not in plan and not (out / "result.json").exists():
             write(out / "result.json", run)
+        if "delivery" in plan:
+            from contract import finalize
+
+            try:
+                summary = finalize(root / plan["case"], out)
+            except Exception as exc:
+                summary = {"stage": "needs_review", "issues": [f"{type(exc).__name__}: {exc}"]}
+                write(out / "delivery_check.json", summary)
+            print(encode(summary))
+            if summary["issues"]:
+                return 2
     except Exception as exc:
         run["status"] = "failed"
         run["error"] = f"{type(exc).__name__}: {exc}"
@@ -276,6 +306,6 @@ def pipeline(args):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--plan", type=Path, required=True)
-    cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--out", type=Path, default=Path("/app/output"))
     cli.add_argument("--resume", type=Path)
     sys.exit(pipeline(cli.parse_args()))

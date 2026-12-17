@@ -37,6 +37,9 @@ def replay(source, target):
         k: run[k] == rerun[k]
         for k in ("raw_n", "clean_n", "steps", "summaries", "contrasts", "tests", "figures")
     }
+    same["robustness"] = run.get("robustness") == rerun.get("robustness")
+    if "delivery" in plan and (target / "result.json").is_file():
+        same["result.json"] = read(source / "result.json") == read(target / "result.json")
     for name in ("cleaned.csv", "membership.csv", "changes.csv"):
         same[name] = sha(source / name) == sha(target / name)
     info = {
@@ -44,7 +47,7 @@ def replay(source, target):
         "checks": same,
         "same_environment": run["environment"] == rerun["environment"],
         "same_code": run["code"] == rerun["code"],
-        "scope": "pipeline calculations, row sets and plot metadata, exact comparisons; excludes final bindings and external supplements",
+        "scope": "pipeline calculations, row sets, plot metadata and plan-bound result; excludes external supplements",
     }
     print(encode(info))
     write(target / "replay_check.json", info)

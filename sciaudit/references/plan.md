@@ -52,6 +52,7 @@ rules 按数组顺序执行，建议每步填 reason，先按题设确定排重�
 ## 分析配置
 
 - summaries 为数组，如 `[{"fields":["x","y"],"by":["group","phase"]}]`。省略 by 得全表结果。数值列须声明类型。类别频数通过 groupby.size(dropna=False) 或 SQL 分开算，保留未知类别。仅在可支持行独立与均值区间时设 independent_rows=true。
-- tests 为数组，详见 [方法](methods.md)。plots 的每项填 id、kind、y、title。scatter 和 line 需 x，可加 by 分系列。hist 仅 y，可加 bins。box 和 mean_ci 用 x 分类。bar 需事先聚合，每类唯一。图表读取清洗表，不自动调整分析人群。配对或检验子集的专用图按 membership.csv 另作并保存绘图代码。
+- tests 为数组，详见 [方法](methods.md)。plots 的每项填 id、kind、y、title。scatter 和 line 需 x，可加 by 分系列。hist 仅 y，可加 bins。box 和 mean_ci 用 x 分类。bar 需事先聚合，每类唯一。图表默认使用清洗表中绘图列齐全的观测，推断图用 analysis_id 关联检验成员。配对连线图可写 {"id":"profiles","kind":"paired","analysis_id":"D1","x":"visit","y":"reading","title":"Matched readings"}，D1 必须是相同字段的 paired 或 wilcoxon 分析。用 primary_id 指定报告首项，limitations 说明适用条件和不确定性。另见 [交付](delivery.md) 和 [双来源复算](robustness.md)。
 - 只需比较均值时使用 `"contrasts":[{"id":"gap","group":"batch","levels":["B","A"],"y":"temperature","metric":"difference"}]`。按第一个组减第二个组，ratio 则为第一组均值除以第二组均值，零分母标记未决。温标等无绝对零点的量慎用比值。取值路径 /contrasts/0/value。此操作按组使用非缺失值，不代表个体内差异。
 - question 和 decisions 是研究问题与决定依据，不会自动变成结论。用计算输出补上研究解释。原始约定未要求的统计与图不必强行追加。
+- 配对图的 order 控制展示先后，例如 ["before","after"]。检验的 levels 控制差值方向，例如 ["after","before"]。二者可不同。直方图不等宽箱以频数除以箱宽作柱高，面积表示频数。

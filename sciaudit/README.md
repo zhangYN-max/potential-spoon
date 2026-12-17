@@ -1,59 +1,62 @@
-# SciAudit 1.0.0
+# SciAudit 2.0.0
 
-给 Agent 的多步骤科研数据分析工具。回答一个常见的复核问题——报告所用的记录、筛选条件、分母和图表能否从原始材料重新得到。
+把表格和 SQLite 里的科研观测转成交付结果。审阅者能从均值差、检验或图上的点找到样本、未纳入原因、清洗规则、原始读数和复跑代码。
 
-[Agent 入口](SKILL.md) · [计划字段](references/plan.md) · [方法选择](references/methods.md) · [失败恢复](references/recovery.md) · [实验记录](SUBMISSION.md)
+[Agent 入口](SKILL.md) · [计划和字段](references/plan.md) · [统计方法](references/methods.md) · [镜像与备选规则](references/robustness.md) · [交付约定](references/delivery.md) · [恢复](references/recovery.md) · [验证记录](SUBMISSION.md)
 
-## 安装
+## 安装与使用条件
 
-将本目录完整放到 Agent 的 Skill 目录中，保留 scripts 与 references 的相对层级。评测环境由平台安装。在已有科学 Python 的环境直接运行。离线运行不需要外部服务、私有文件或网络。手动准备环境时使用 Python 3.10 至 3.12 和可获取的 PyPI 包或本地镜像。
+将 sciaudit 完整目录置于 Agent 的 Skill 目录。平台由评测器安装。对常见表格、xlsx、JSON、TSV 或本地 SQLite 使用 Python 3.10 至 3.12。依赖见 requirements.txt，可从 PyPI 或可信离线缓存安装。运行不需要外部服务。只读数据库依赖标准库 sqlite3，绘图用 Matplotlib 和 Pillow，JSON Schema 检查用 jsonschema。运行示例前在本目录先执行以下命令。
 
 ```sh
 python -m pip install -r requirements.txt
 ```
 
-本地验证环境为 Windows、CPython 3.12.3、NumPy 2.1.3、pandas 2.2.3、SciPy 1.15.3、Matplotlib 3.10.3、openpyxl 3.1.5、jsonschema 4.24.1。实际版本写入每次的 run.json。SQLite 用 Python 标准库。scan 只需标准库，分析依赖 NumPy、pandas 和 SciPy，绘图才需 Matplotlib，XLSX 才需 openpyxl，正式 JSON Schema 校验使用 jsonschema。运行时缓存目录须可写。缺少中文字体时用环境内的中文字体，或指定有字典映射的英文图题、label 及分类名并保留对照。不要忽略缺字提示。
+本地验证使用 Windows、CPython 3.12.3、NumPy 2.1.3、pandas 2.2.3、SciPy 1.15.3、Matplotlib 3.10.3、Pillow 11.2.1、openpyxl 3.1.5 和 jsonschema 4.24.1。运行时需可写工作区和字体缓存。中文图题缺字时使用可用字体或有明确对照的英文标签。每次运行记录实际版本。
 
-## 运行一个完整的合成示例
+## 最小调用示例
 
-从本目录执行，选择全新的输出路径。例子为自建单位换算练习，输入和示意结果都不属于平台案例。输入有 [任务与字段约定](examples/case.json)、[数据字典](examples/dictionary.md) 和 [测量记录](examples/measurements.csv)。[计划](examples/plan.json) 声明假设和处理顺序，[字段映射](examples/answers.json) 只通过指针引用计算结果。
+从本目录运行，输出路径须为新的目录。[示例任务](examples/case.json)要求按[字典](examples/dictionary.md)清洗[原始读数](examples/measurements.csv)，给出两个区域的均值差、分组结果与证据。示例已附[填写完毕的计划](examples/plan.json)，不需要编辑。实际任务可在 scan 时加 `--draft plan.json` 生成草稿供 Agent 核实。
 
 ```sh
 python -B scripts/contract.py scan --case examples/case.json --out ../demo
 python -B scripts/run.py --plan examples/plan.json --out ../demo
-python -B scripts/verify.py --out ../demo
-python -B scripts/contract.py finish --case examples/case.json --out ../demo --answers examples/answers.json
+```
+
+**示意输出，全部为合成数据**。输入 11 行，重复和质检失败各剔除 1 行，保留 9 行。East 的 5 个合格试件中有 4 个有效读数，West 的 4 个试件全部有效。西区均值 2.20 cm，东区均值 1.50 cm。按示例独立性与分布假设，西区减东区的均值差为 0.70 cm，Welch 95% 区间约为 [0.196, 1.204] cm。样本小且东区有未测值，区域差异不能解释为因果。
+
+验证时从 result.json 的 difference_cm 经 bindings.json 定位 D1.effect，再按 D1 查询 membership.csv，以 rid 对应 cleaned.csv 的 __rid，回查 changes.csv 和 raw/m.csv。西区原始毫米读数为 21、18、24、25，东区为 12、16、14、18，换算后均值差为 (88−60) ÷ 4 ÷ 10 cm。图中误差线为各组均值的区间，均值差的区间见主结论。
+
+可独立检查最终交付、从快照复算。replay 不执行原数据附带的代码，只在可信的自身输出上运行。
+
+```sh
 python -B scripts/contract.py check --case examples/case.json --out ../demo
 python -B scripts/replay.py --from-run ../demo --out ../recalculated
 ```
 
-**示意输出，合成数据**。原始 11 行，重复导入和未通过质检各排除 1 行，清洗表 9 行。East 有 5 个合格试件、4 个有效读数，West 有 4 个合格试件、4 个有效读数。东区平均 1.5 cm，西区 2.2 cm。按示例的独立近似正态假设，西减东为 0.7 cm，Welch 95% 区间约为 [0.196, 1.204] cm。样本少，未测值可能影响结论，不能推断采样区域的因果作用。
+## 如何接入真实任务
 
-复核一条数字时，在 result.json 查 difference_cm，经 bindings.json 找到 run.json 的 tests 第 1 项 D1。在 membership.csv 筛 D1，再以 __rid 查 cleaned.csv、changes.csv 和 raw/m.csv。西区原始毫米读数为 21、18、24、25，东区为 12、16、14、18，换算后两组均值差等于 (88−60) ÷ 4 ÷ 10 cm。图中的区间是各组均值的区间，与均值差的区间有不同含义。
+提供原任务、数据、字典和输出要求。列映射、单位换算、键与清洗优先级均在计划中显式指定。脚本不自动推断实验单位、缺失机制、合理的排除理由或因果关系。主分析只需清洗时可省略统计及作图。不带 case 和 delivery 的计划可单独运行，生成与 run.json 同结构的默认结果。带 case 但无 delivery 时，最后按约定用 finish 交付。定制分析、外部补充代码、语义和文字结论须另行验证。
 
-## 在自己的数据上使用
-
-给 Agent 提供任务原文、真实材料、字段字典和输出要求，让它按 SKILL.md 操作。手动执行时复制并修改计划，所有数据路径相对计划文件。只需清洗可省略 summaries、tests、plots。缺少 case.json 时省略 case，直接 run 和 verify，空目录中将得到与 run.json 同结构的默认 result.json。使用外部合同则必须按合同另行 finish 或手工交付，不能把中间结果当成完成。
-
-| 复核对象 | 文件 |
+| 复核对象 | 主要产物 |
 |---|---|
-| 研究问题、映射与来源 | plan.json、rules.json、snapshots/、sources.json、raw/、queries/ |
-| 去留及变换 | aligned.csv、steps.json、changes.csv、cleaned.csv |
-| 指标与样本 | run.json、statistics.csv、tests.json、membership.csv |
-| 图表与说明 | figures/ 下每图的 CSV、JSON、SVG、PNG 和 report.md |
-| 环境、重跑和检查 | code/、manifest.json、checkpoint.json、validation.json、replay_check.json |
-| 约定字段交付 | result.json、bindings.json、delivery_check.json |
+| 原始版本、字典与字段 | plan.json、rules.json、snapshots/、sources.json、raw/、queries/ |
+| 原始问题和实际处置 | preflight.json、aligned.csv、steps.json、changes.csv、cleaned.csv |
+| 有效分母和排除原因 | statistics.csv、tests.json、membership.csv、exclusions.csv |
+| 双来源复算及备选规则 | robustness.json、robustness/ |
+| 图表与结论 | figures/ 下每图的 CSV、JSON、PNG、SVG 和根目录 report.md |
+| 环境、复跑与内容检查 | run.json、code/、manifest.json、validation.json、checkpoint.json、replay_check.json |
+| 最终交付 | result.json、bindings.json、delivery_check.json、delivery_manifest.json |
 
-文件按需生成。run.json 的 events 给出起始以来各阶段秒数，notes 和 error 给出限制与错误。退出码及恢复见 SKILL.md。manifest 只覆盖流水线文件，后续的合同、补充分析和图形可读性单独核对。replay 会从本机可信的完整快照重新计算并逐项比较，使用当前脚本，不执行待核数据中的代码。若修改缩放、版本或软件，需解释差异。可用保留的 code/ 与原版本依赖复现。
+文件按需生成。预检仅记录原始输入疑点及各类总数，最多展示 300 个实例。实际清洗以 changes.csv 为准。检验排除表只列清洗后未参加成功检验的行，清洗前剔除的另查变化表。运行 0 表示已配置的检查通过，2 需查未完成项，1 表示运行失败。快照、行级日志、派生文件可能包含原始数据，须按输入授权范围保管。哈希可识别意外修改，不能证明输入真实或防止整套资料被替换。
 
-## 维护和自测
+## 自测与维护
 
 ```sh
-python -B tests/test_workflow.py
+python -B -m unittest discover -s tests -p "test_*.py" -v
+python -B tests/test_inference_v2.py --stress
 python -B tests/compare_checks.py
 python -B tests/measure_resume.py
 ```
 
-维护时先加合成回归用例，修改对应模块，更新 common.py 的 VERSION 和方法说明。功能测试核对已知量与失败边界，第二个脚本比较同一批故障的检出情况，第三个脚本测量同进程清洗检查点的复用。所有测试使用临时目录。样例与测试数据均在本项目构造，第三方库按各自许可使用。
-
-适合能放入内存的科研表格、分组分析和本地 SQLite。按行保留证据会增加存储开销。多层模型、任意文档解析、外部数据库服务和复杂交互图需另外实现。快照及日志可能含原始研究数据，按输入权限保存和交付。哈希用于发现意外变化，无法证明数据本身真实或防止整套材料被替换。
+以上脚本使用临时目录和合成材料。另有可选的版本对照，取得 [v1 的 sciaudit 子目录](https://github.com/zhangYN-max/potential-spoon/tree/870809b7778148dc648e46cd8826fc3c319a06a0/sciaudit)后运行 `python -B tests/benchmark_v2.py --v1 路径`。旧版只用于开发对照，非运行依赖。维护时先增加失败样例与正对照，再修改脚本、common.py 的 VERSION 和相应文档。适合能放入内存的数据。混合模型、复杂插补、任意文档解析、外部数据库服务及交互图需额外实现。测试与示例为自建材料，第三方库遵循原许可。

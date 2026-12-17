@@ -77,7 +77,7 @@ def summaries(df, config, plan):
                     se = float(x.std(ddof=1) / math.sqrt(n))
                     row.update(sd=float(x.std(ddof=1)), se=se)
                     if plan.get("independent_rows") is True and se > 0:
-                        h = stats.t.ppf(0.975, n - 1) * se
+                        h = float(stats.t.ppf(0.975, n - 1) * se)
                         row["mean_ci95"] = [row["mean"] - h, row["mean"] + h]
                 results.append(row)
                 members.extend([rid, r, int(pd.notna(v))] for r, v in zip(block["__rid"], block[c]))
@@ -128,11 +128,58 @@ def diagnostics(arr):
     return out
 
 
+def linear_diagnostics(x, y, slope, ids):
+    """Influence on simple OLS, preserving row IDs. Never remove flagged observations."""
+    n = len(x)
+    xc = x - x.mean()
+    residual = y - y.mean() - slope * xc
+    mse = float(residual @ residual) / (n - 2)
+    if not 0 < mse < math.inf or math.sqrt(mse) <= 8 * np.finfo(float).eps * np.max(np.abs(y)):
+        raise ValueError("residual variance undefined or at numerical precision; inspect exact fit")
+    leverage = 1 / n + xc**2 / (xc @ xc)
+    defined = (1 - leverage) > 1e-12
+    cook = np.full(n, np.nan)
+    h = leverage[defined]
+    cook[defined] = residual[defined]**2 / (2 * mse) * h / (1 - h)**2
+    return {
+        "residual_sd": math.sqrt(mse),
+        "max_leverage": float(leverage.max()),
+        "max_cooks_d": float(np.nanmax(cook)) if defined.any() else None,
+        "cooks_screen": 4 / n,
+        "review_rows": [r for r, v in zip(ids, cook) if v > 4 / n],
+        "undefined_rows": [r for r, ok in zip(ids, defined) if not ok],
+    }
+
+
+def welch_anova(arrays):
+    """Welch's weighted one-way F, with denominator correction for unequal variances."""
+    k = len(arrays)
+    ns = np.array([len(a) for a in arrays])
+    means = np.array([a.mean() for a in arrays])
+    variances = np.array([a.var(ddof=1) for a in arrays])
+    if not np.all(np.isfinite(variances) & (variances > 0)):
+        raise ValueError("Welch ANOVA requires positive finite variance in every group")
+    weights = ns / variances
+    total = weights.sum()
+    if not 0 < total < math.inf:
+        raise ValueError("Welch ANOVA weights are not estimable")
+    center = np.average(means, weights=weights)
+    numerator = np.sum(weights * (means - center) ** 2) / (k - 1)
+    term = np.sum((1 - weights / total) ** 2 / (ns - 1)) / (k**2 - 1)
+    if not term > 0:
+        raise ValueError("Welch ANOVA degrees of freedom are not estimable")
+    f = numerator / (1 + 2 * (k - 2) * term)
+    df = [k - 1, 1 / (3 * term)]
+    return f, stats.f.sf(f, *df), df
+
+
 def inference(df, t):
     check_keys(t, "id method x y group levels pair independent reason unit_id family", "test")
     method = t["method"]
-    if t.get("independent") is not True or not t.get("reason"):
+    if t.get("independent") is not True or not str(t.get("reason") or "").strip():
         raise ValueError("confirm independent units (pairs for paired designs) and state reason")
+    if "pair" in t and method not in ("paired", "wilcoxon"):
+        raise ValueError("pair only for paired tests")
     if "unit_id" in t:
         units = df[t["unit_id"]]
         if units.isna().any() or (not t.get("pair") and units.duplicated().any()):
@@ -188,19 +235,22 @@ def inference(df, t):
                 raise ValueError("need >=3 complete observations")
             if method == "linear":
                 fit = stats.linregress(a, b)
-                h = stats.t.ppf(0.975, len(a) - 2) * fit.stderr
-                if fit.stderr == 0:
-                    raise ValueError("zero residual standard error; inspect exact fit")
-                p = fit.pvalue
+                diag = linear_diagnostics(a, b, fit.slope, sub["__rid"])
+                # Residual norm avoids subtracting nearly equal values in 1-r².
+                stderr = diag["residual_sd"] / np.linalg.norm(a - a.mean())
+                h = stats.t.ppf(0.975, len(a) - 2) * stderr
+                t_stat = fit.slope / stderr
+                p = 2 * stats.t.sf(abs(t_stat), len(a) - 2)
                 out.update(
-                    statistic=fit.slope / fit.stderr,
+                    statistic=t_stat,
                     effect=fit.slope,
                     interval=[fit.slope - h, fit.slope + h],
                     effect_name="OLS slope (y per x)",
                     intercept=fit.intercept,
                     r2=fit.rvalue**2,
-                    stderr=fit.stderr,
+                    stderr=stderr,
                     df=len(a) - 2,
+                    diagnostics=diag,
                 )
             elif method == "pearson":
                 fit = stats.pearsonr(a, b)
@@ -211,6 +261,12 @@ def inference(df, t):
                     effect_name="Pearson r",
                     interval=list(fit.confidence_interval()) if len(a) > 3 else None,
                 )
+                # At n=3 a one-ulp error in |r| can give a spurious p of order 1e-8.
+                if len(a) == 3 and abs(fit.statistic) > 1 - 1e-14:
+                    dx, dy = a-a.mean(), b-b.mean()
+                    if np.linalg.norm(dy - dx*(dx @ dy)/(dx @ dx)) <= np.linalg.norm(dy)*1e-14:
+                        p = 0.
+                        out["note"] = "Numerically exact linear relation; inspect the three observations"
             else:
                 rho, p = stats.spearmanr(a, b)
                 out.update(
@@ -224,27 +280,40 @@ def inference(df, t):
         levels = t["levels"]
         if not isinstance(levels, list) or len(levels) < 2 or len(set(levels)) != len(levels):
             raise ValueError("provide ordered distinct levels with matching types")
-        if len(levels) != 2 and method not in ("anova", "kruskal"):
+        if len(levels) != 2 and method not in ("anova", "welch_anova", "kruskal"):
             raise ValueError("two ordered levels required")
         numbers(df, [y])
-        sub = df[df[group].isin(levels)].dropna(subset=[y]).copy()
+        if group == y or any(level is None for level in levels):
+            raise ValueError("use distinct group and outcome, and non-null levels")
+        selected = df[df[group].isin(levels)]
+        sub = selected.dropna(subset=[y]).copy()
         arrays = [sub.loc[sub[group] == g, y].to_numpy(float) for g in levels]
         if any(len(a) < 2 for a in arrays):
             raise ValueError("each requested group needs >=2 observations")
-        out["group_diagnostics"] = [diagnostics(a) for a in arrays]
         if method in ("paired", "wilcoxon"):
             pair = t["pair"]
-            if sub[pair].isna().any() or sub.duplicated([pair, group]).any():
+            if pair in (group, y) or selected[pair].isna().any() or selected.duplicated([pair, group]).any():
                 raise ValueError("missing or ambiguous pair ID")
             mat = sub.pivot(index=pair, columns=group, values=y)[levels].dropna()
             if len(mat) < 2:
                 raise ValueError("too few complete pairs")
             sub = sub[sub[pair].isin(mat.index)]
+            if "unit_id" in t:
+                units = sub[[pair, t["unit_id"]]].drop_duplicates()
+                if len(units) != len(mat) or sub[t["unit_id"]].nunique() != len(mat):
+                    raise ValueError("complete pairs must map one-to-one to independent units")
+            arrays = [mat[g].to_numpy(float) for g in levels]
             d = (mat.iloc[:, 0] - mat.iloc[:, 1]).to_numpy(float)
-            out.update(pairs=len(d), difference_diagnostics=diagnostics(d))
+            out.update(
+                pairs=len(d),
+                incomplete_pairs=int(selected[pair].nunique() - len(d)),
+                difference_diagnostics=diagnostics(d),
+            )
             if not d.any():
                 raise ValueError("all paired differences zero")
             if method == "paired":
+                if np.ptp(d) == 0:
+                    raise ValueError("paired t-test requires variable differences")
                 fit = stats.ttest_1samp(d, 0)
                 out.update(
                     statistic=fit.statistic,
@@ -261,11 +330,11 @@ def inference(df, t):
                     effect=float(np.median(d)),
                     effect_name="sample median paired difference",
                 )
-        elif t.get("pair"):
-            raise ValueError("pair only for paired tests")
         elif method in ("welch", "mannwhitney"):
             a, b = arrays
             if method == "welch":
+                if not (np.ptp(a) or np.ptp(b)):
+                    raise ValueError("Welch standard error is zero")
                 fit = stats.ttest_ind(a, b, equal_var=False)
                 p = fit.pvalue
                 out.update(
@@ -280,18 +349,24 @@ def inference(df, t):
                 out.update(
                     statistic=u, effect=2 * u / (len(a) * len(b)) - 1, effect_name="rank-biserial r"
                 )
-        elif method == "anova":
-            f, p = stats.f_oneway(*arrays)
+        elif method in ("anova", "welch_anova"):
+            if method == "welch_anova":
+                f, p, df_f = welch_anova(arrays)
+            else:
+                f, p = stats.f_oneway(*arrays)
+                df_f = [len(arrays) - 1, len(sub) - len(arrays)]
             all_y = sub[y].to_numpy(float)
             between = sum(len(a) * (a.mean() - all_y.mean()) ** 2 for a in arrays)
             levene = stats.levene(*arrays, center="median").pvalue
             out.update(
                 statistic=f,
-                df=[len(arrays) - 1, len(sub) - len(arrays)],
-                levene_p=levene,
+                df=df_f,
+                levene_p=float(levene) if math.isfinite(levene) else None,
                 effect=between / np.sum((all_y - all_y.mean()) ** 2),
-                effect_name="eta squared",
+                effect_name="eta squared" if method == "anova" else "classical eta squared (descriptive)",
             )
+            if not math.isfinite(levene):
+                out["note"] = "Median Levene diagnostic undefined, inspect within-group spread"
         elif method == "kruskal":
             h, p = stats.kruskal(*arrays)
             out.update(
@@ -301,6 +376,7 @@ def inference(df, t):
             )
         else:
             raise ValueError(f"unsupported method {method}")
+        out["group_diagnostics"] = [diagnostics(a) for a in arrays]
     out.update(n=len(sub), excluded=len(df) - len(sub), p=float(p))
     if out["statistic"] is not None and not math.isfinite(out["statistic"]):
         raise ValueError("undefined statistic")
@@ -371,3 +447,24 @@ def analyze(df, plan, out, run, note):
     adjust(tests, plan.get("adjust", "holm"))
     write(out / "tests.json", tests)
     save_csv(pd.DataFrame(members, columns=["id", "rid", "included"]), out / "membership.csv")
+    exclusions = []
+    for t in tests:
+        if "error" in t:
+            continue
+        req = t["request"]
+        group, pair = req.get("group"), req.get("pair")
+        included = {rid for name, rid, flag in members if name == t["id"] and flag}
+        for row in df.loc[~df["__rid"].isin(included)].to_dict("records"):
+            missing = [req[k] for k in ("x", "y", "group", "pair")
+                       if req.get(k) and pd.isna(row[req[k]])]
+            if missing:
+                reason = "missing " + ",".join(missing)
+            elif group and row[group] not in req.get("levels", []):
+                reason = "outside requested levels"
+            elif pair:
+                reason = "no complete partner"
+            else:
+                reason = "outside analysis subset"
+            exclusions.append([t["id"], row["__rid"], row.get(pair), reason])
+    save_csv(pd.DataFrame(exclusions, columns=["id", "rid", "pair", "reason"]),
+             out / "exclusions.csv")

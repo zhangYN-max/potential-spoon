@@ -250,6 +250,8 @@ class Workflow(unittest.TestCase):
         out, r = self.execute()
         t = r["tests"][0]
         self.assertEqual((t["pairs"], t["excluded"], t["effect"]), (2, 1, 2.0))
+        self.assertEqual(records(out / "exclusions.csv"),
+                         [dict(id="pt", rid="obs:4", pair="03", reason="no complete partner")])
         self.assertAlmostEqual(t["statistic"], 2.0)
 
     def test_regression_and_chart_families(self):

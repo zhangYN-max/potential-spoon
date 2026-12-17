@@ -6,7 +6,7 @@
     "$from": "/summaries"
   },
   "difference_cm": {
-    "$from": "/tests/0/effect"
+    "$metric": "D1.effect"
   },
   "evidence": [
     "report.md",

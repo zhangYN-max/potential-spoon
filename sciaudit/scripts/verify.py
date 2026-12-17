@@ -1,12 +1,13 @@
-"""Recompute descriptive results from CSV with the Python standard library."""
+"""Independently check tabular data, inferential results, report text and figures."""
 
 import argparse
 import csv
 import json
 import math
+import re
 import statistics
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from common import encode, read, sha
@@ -39,7 +40,7 @@ def check(out, manifest=True):
     if manifest:
         for name, digest in read(out / "manifest.json")["files"].items():
             path = out / name
-            expect(path.is_file() and sha(path) == digest, "hash: " + name)
+            expect(path.resolve().is_relative_to(out.resolve()) and path.is_file() and sha(path) == digest, "hash: " + name)
     run, plan = read(out / "run.json"), read(out / "plan.json")
     source = run["sources"][0]
     raw = records(out / "raw" / (source["id"] + ".csv"))
@@ -81,14 +82,66 @@ def check(out, manifest=True):
     def equal(c, a, b):
         if a == "" or a is None or b == "" or b is None:
             return a in ("", None) and b in ("", None)
-        return close(a, b) if c in numeric else str(a) == str(b)
+        # Identity in exported cells and group keys must survive a CSV round trip.
+        # Only derived statistics may differ by numerical tolerance.
+        return float(a) == float(b) if c in numeric else str(a) == str(b)
 
+    # Replay cell edits independently, including strings and unanalysed columns.
+    # A correct row count alone does not prove that values survived cleaning.
+    state = {row["__rid"]: row.copy() for row in aligned}
+    for left, merged in zip(raw, aligned, strict=True):
+        expect(all(merged[plan["sources"][0].get("rename", {}).get(c, c)] == v
+                   for c, v in left.items()), "alignment " + merged["__rid"])
+    step_numbers = {s["step"] for s in run["steps"]}
+    for edit in changes:
+        rid, col, rule = edit["rid"], edit["field"], edit["rule"]
+        row = state[rid]
+        expect(int(edit["step"]) in step_numbers, f"unregistered edit {rid}")
+        if col:
+            expect(row[col] == edit["old"], f"old value {rid}.{col}")
+        if edit["action"] == "drop":
+            del state[rid]
+        elif edit["action"] in ("replace", "null"):
+            if edit["action"] == "null":
+                expect(edit["new"] == "", f"null edit {rid}.{col}")
+            elif rule in ("parse_number", "parse_integer"):
+                opt = plan["columns"][col]
+                converted = float(row[col])*float(opt.get("factor", 1)) + float(opt.get("offset", 0))
+                expect(close(converted, edit["new"]), f"unit conversion {rid}.{col}")
+            row[col] = edit["new"]
+        elif edit["action"] == "flag":
+            expect(edit["new"] == edit["old"], "flag changed data " + rid)
+    expect(list(state) == ids, "edited row order differs")
+    for row in df:
+        rid = row["__rid"]
+        expect(state[rid] == row, "value not justified by audit log " + rid)
     members = records(out / "membership.csv")
+    per_result = defaultdict(list)
+    for m in members:
+        per_result[m["id"]].append((m["rid"], m["included"]))
+    all_ids = [v["id"] for key in ("summaries", "tests", "contrasts") for v in run.get(key, [])]
+    expect(len(all_ids) == len(set(all_ids)) and set(per_result) <= set(all_ids), "analysis IDs")
+    # Derive the entire requested set of field/group combinations from the cleaned records.
+    blocks = {}
+    requested = Counter()
+    for task in plan.get("summaries", []):
+        by = task.get("by", [])
+        if isinstance(by, str):
+            by = [by]
+        grouped = defaultdict(list) if by else {(): df}
+        if by:
+            for r in df:
+                labels = tuple((c, None if r[c] == "" else float(r[c]) if c in numeric else r[c]) for c in by)
+                grouped[labels].append(r)
+        blocks.update(grouped)
+        requested.update((field, labels) for labels in grouped for field in task["fields"])
+    supplied = Counter((r["field"], tuple(r["group"].items())) for r in run["summaries"])
+    expect(requested == supplied, "missing or extra summary field/group")
     stats = records(out / "statistics.csv") if run["summaries"] else []
     expect(len(stats) == len(run["summaries"]), "statistics table length")
     for s, row in zip(run["summaries"], stats):
         key, field = s["id"], s["field"]
-        block = [r for r in df if all(equal(k, r[k], v) for k, v in s["group"].items())]
+        block = blocks.get(tuple(s["group"].items()), [])
         vals = sorted(float(r[field]) for r in block if r[field] != "")
         n = len(vals)
         expected = {"n": n, "total": len(block), "missing": len(block) - n}
@@ -110,17 +163,36 @@ def check(out, manifest=True):
             sd = statistics.stdev(vals)
             expected.update(sd=sd, se=sd / math.sqrt(n))
         expect(
-            key == row["id"] and field == row["field"] and json.loads(row["group"]) == s["group"],
+            key == row["id"] and field == row["field"] and json.loads(row["group"]) == s["group"]
+            and row["unit"] == s["unit"] == plan["columns"][field].get("unit", ""),
             key + " labels",
         )
         for k, v in expected.items():
             expect(close(s[k], v) and close(row[k] or None, v), f"{key}.{k}")
-        got = [(m["rid"], int(m["included"])) for m in members if m["id"] == key]
-        expect(got == [(r["__rid"], int(r[field] != "")) for r in block], key + " membership")
+        targets = None
+        if n > 1 and plan.get("independent_rows") is True and expected["se"] > 0:
+            from scipy.stats import t
+
+            width = t.isf(0.025, n - 1) * expected["se"]
+            targets = [expected["mean"] - width, expected["mean"] + width]
+        # v1 sometimes wrote numpy's scalar wrapper in this one CSV column.
+        text = re.sub(r"np\.float64\(([-+.0-9eE]+)\)", r"\1", row["mean_ci95"])
+        for ci in (s["mean_ci95"], json.loads(text) if text else None):
+            expect(
+                ci is None if targets is None else
+                isinstance(ci, list) and len(ci) == 2 and all(close(x, y) for x, y in zip(ci, targets)),
+                key + ".mean_ci95",
+            )
+        got = per_result[key]
+        expect(got == [(r["__rid"], "1" if r[field] else "0") for r in block], key + " membership")
+    expect([c["request"] for c in run.get("contrasts", [])] == plan.get("contrasts", []),
+           "contrasts differ from plan")
     for d in run.get("contrasts", []):
         if "error" in d:
             continue
         spec = d["request"]
+        expect(d["id"] == spec["id"] and d["metric"] == spec.get("metric", "difference"),
+               d["id"] + " comparison definition")
         y, g = spec["y"], spec["group"]
         samples = [
             [r for r in df if equal(g, r[g], level) and r[y] != ""] for level in spec["levels"]
@@ -137,15 +209,18 @@ def check(out, manifest=True):
             d["id"] + " contrast",
         )
         expect(
-            [r["__rid"] for sample in samples for r in sample]
-            == [m["rid"] for m in members if m["id"] == d["id"]],
+            [(r["__rid"], "1") for sample in samples for r in sample] == per_result[d["id"]],
             d["id"] + " sample",
         )
     expect(read(out / "tests.json") == run["tests"], "test log mismatch")
+    excluded = records(out / "exclusions.csv")
+    expect(all(r["reason"] for r in excluded), "missing exclusion reason")
+    requested_exclusions = Counter()
     for t in run["tests"]:
         if "error" in t:
             continue
-        group = [m["rid"] for m in members if m["id"] == t["id"]]
+        group = [m["rid"] for m in members if m["id"] == t["id"] and m["included"] == "1"]
+        requested_exclusions.update((t["id"], key) for key in remains.difference(group))
         expect(
             len(set(group)) == len(group) == t["n"] and set(group) <= remains,
             t["id"] + " test sample",
@@ -156,44 +231,36 @@ def check(out, manifest=True):
         )
         if "pairs" in t:
             expect(len(group) == 2 * t["pairs"], t["id"] + " pairs")
-    rows = {r["__rid"]: r for r in df}
+    expect(Counter((r["id"], r["rid"]) for r in excluded) == requested_exclusions,
+           "exclusion ledger and analysis cohorts differ")
+    from readback import check_figure, check_report
+    from recompute import check_inference
+    from robustness import check_extras
+
+    problems.extend(check_inference(out, run, plan))
+    problems.extend(check_extras(out, run, plan))
+    planned = [p["id"] for p in plan.get("plots", [])]
+    rendered = [f["id"] for f in run["figures"]]
+    if run["status"] == "ok":
+        expect(planned == rendered, "missing or unexpected plots")
     for f in run["figures"]:
-        name = f["id"]
-        base = out / "figures" / name
-        data = records(base.with_suffix(".csv"))
-        opt = f["request"]
-        cols = {opt[k] for k in ("x", "y", "by") if opt.get(k)}
-        valid = [r["__rid"] for r in df if all(r[c] != "" for c in cols)]
-        expect(
-            Counter(valid) == Counter(r["__rid"] for r in data) and len(data) == f["n"],
-            name + " sample",
-        )
-        expect(
-            all(
-                set(r) == cols | {"__rid"}
-                and all(equal(c, r[c], rows[r["__rid"]][c]) for c in cols)
-                for r in data
-            ),
-            name + " plotted cells",
-        )
-        expect(read(base.with_suffix(".json")) == f, name + " metadata")
-        expect(
-            base.with_suffix(".png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-            and "<svg" in base.with_suffix(".svg").read_text(encoding="utf-8"),
-            name + " image",
-        )
-        if "counts" in f:
-            expect(sum(f["counts"]) == len(data), name + " histogram coverage")
+        try:
+            problems.extend(check_figure(out, f, plan, df, members, records, close, equal))
+        except Exception as exc:
+            problems.append(f"{f['id']} figure: {type(exc).__name__}: {exc}")
+    body = (out / "report.md").read_text(encoding="utf-8")
+    problems.extend(check_report(body, run, plan))
+    # Extra drift guard for narrative not covered by numerical readback.
     from output import report
 
-    expect((out / "report.md").read_text(encoding="utf-8") == report(run, plan), "report drift")
+    expect(body == report(run, plan), "report drift")
     return {
         "ok": not problems,
         "issues": problems,
         "recomputed_summaries": len(stats),
         "clean_rows": len(df),
         "verified_plot_tables": len(run["figures"]),
-        "scope": "hashes where present; row accounting, sample membership, descriptive statistics, plot data and rendered report text. Review design, inference, image legibility and contract separately.",
+        "scope": "Row accounting, descriptive statistics, inference checks, plot samples and aggregates, PNG/SVG decoding, report values and optional hashes. Inspect design, scientific interpretation, visual legibility and delivery separately.",
     }
 
 

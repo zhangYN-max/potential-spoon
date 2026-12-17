@@ -84,12 +84,31 @@
   "plots": [
     {
       "id": "lengths",
+      "analysis_id": "D1",
       "kind": "mean_ci",
       "x": "zone",
       "y": "length",
       "title": "Specimen length by sampling zone"
     }
   ],
+  "primary_id": "D1",
+  "limitations": "合成示例，组内样本少。独立性来自试件定义，区域差异不说明因果。",
+  "delivery": {
+    "bindings": {
+      "status": {"$from": "/status"},
+      "groups": {"$groups": {"field": "length", "by": ["zone"]}},
+      "difference_cm": {"$metric": "D1.effect"},
+      "evidence": ["report.md", "tests.json", "membership.csv", "figures/lengths.png"],
+      "limitations": "合成示例。样本较少，东区存在未测记录，差异不代表因果关系。",
+      "changes": {"$from": "/steps"}
+    },
+    "targets": {
+      "groups": {"kind": "groups", "field": "length", "by": ["zone"], "levels": ["East", "West"]},
+      "difference_cm": {"kind": "difference", "id": "D1", "group": "zone", "levels": ["West", "East"], "y": "length", "unit": "cm"}
+    },
+    "evidence_fields": ["evidence"],
+    "required_files": ["report.md", "figures/lengths.png", "figures/lengths.csv"]
+  },
   "decisions": [
     "dictionary.md · 先按试件去重复、后筛 qc，未测记录计入合格总数，分析使用有效测量。"
   ]
