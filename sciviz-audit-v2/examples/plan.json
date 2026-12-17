@@ -1,0 +1,70 @@
+{
+  "input": "readings.csv",
+  "key": "run",
+  "dictionary": {
+    "run": {
+      "label": "Independent calibration run"
+    },
+    "setting": {
+      "label": "Gain setting",
+      "levels": [
+        "Low",
+        "High"
+      ]
+    },
+    "signal": {
+      "unit": "mV",
+      "label": "Signal",
+      "missing": [
+        "ND"
+      ],
+      "range": [
+        0,
+        20
+      ]
+    }
+  },
+  "export": {
+    "width_mm": 85,
+    "height_mm": 78,
+    "dpi": 600
+  },
+  "figures": [
+    {
+      "id": "signal",
+      "y": "signal",
+      "group": "setting",
+      "kind": "mean",
+      "order": [
+        "Low",
+        "High"
+      ],
+      "error": "ci95",
+      "title": "Signal by gain setting",
+      "note": "Independent calibration runs. ND means no reading. Intervals assume independent, approximately normal measurements. Small n limits precision."
+    }
+  ],
+  "binding": {
+    "means_mV": {
+      "Low": {
+        "$from": "viz/signal/statistics.json#/A/groups/Low/mean"
+      },
+      "High": {
+        "$from": "viz/signal/statistics.json#/A/groups/High/mean"
+      }
+    },
+    "figure": {
+      "$path": "viz/signal/figure.pdf"
+    },
+    "uncertainty": "Small samples. Intervals assume independent, approximately normal runs. ND means unavailable."
+  },
+  "requirements": [
+    {
+      "item": "Mean interval and group n",
+      "evidence": [
+        "viz/signal/statistics.json",
+        "viz/signal/figure.pdf"
+      ]
+    }
+  ]
+}

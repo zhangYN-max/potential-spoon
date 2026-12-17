@@ -1,0 +1,9 @@
+{
+  "status":{"$from":"analysis.json#/status"},
+  "means_mV":{"Low":{"$from":"signal/statistics.json#/A/groups/Low/mean"},"High":{"$from":"signal/statistics.json#/A/groups/High/mean"}},
+  "figure":{"$path":"signal/figure.pdf"},
+  "caption":{"$from":"signal/caption.md"},
+  "sources":[{"$path":"source.json"},{"$path":"signal/mapping.json"}],
+  "uncertainty":"Small samples. Intervals are pointwise 95% t intervals. ND is unavailable, not zero.",
+  "changes":{"$from":"analysis.json#/changes"}
+}

@@ -1,0 +1,9 @@
+run,setting,signal
+r01,Low,4
+r02,Low,6
+r03,Low,8
+r04,Low,ND
+r05,High,9
+r06,High,10
+r07,High,11
+r08,High,12
