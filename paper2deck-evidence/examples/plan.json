@@ -1,0 +1,357 @@
+{
+  "case_id": "example-sort",
+  "sources": {
+    "P": "paper.md"
+  },
+  "constraints": {
+    "exact_slides": 4,
+    "max_seconds": 120,
+    "audience": "系统组",
+    "language": "zh",
+    "min_pt": 17,
+    "body_pt": 22,
+    "title_pt": 32,
+    "table_pt": 18,
+    "required_sources": [
+      "P"
+    ],
+    "required_roles": [
+      "method",
+      "result",
+      "limitation"
+    ],
+    "required_evidence": [
+      "Q",
+      "M",
+      "A",
+      "B",
+      "L"
+    ],
+    "exact_seconds": 120
+  },
+  "summary": "在这个样本上，两种输入顺序下较快的方法不同。",
+  "evidence": [
+    {
+      "id": "Q",
+      "source": "P",
+      "page": 1,
+      "locator": "问题",
+      "quote": "日志合并能否用输入顺序换取更短的处理时间？",
+      "kind": "question"
+    },
+    {
+      "id": "M",
+      "source": "P",
+      "page": 1,
+      "locator": "方法",
+      "quote": "同一台机器分别运行顺序扫描和索引查找，耗时包括建立索引。",
+      "kind": "method"
+    },
+    {
+      "id": "A",
+      "source": "P",
+      "page": 1,
+      "locator": "表 1 行一",
+      "quote": "预排序日志，扫描 18 ms，索引 24 ms。",
+      "kind": "measurement",
+      "condition": "预排序，单次运行"
+    },
+    {
+      "id": "B",
+      "source": "P",
+      "page": 1,
+      "locator": "表 1 行二",
+      "quote": "乱序日志，扫描 39 ms，索引 26 ms。",
+      "kind": "measurement",
+      "condition": "乱序，单次运行"
+    },
+    {
+      "id": "L",
+      "source": "P",
+      "page": 1,
+      "locator": "局限",
+      "quote": "仅测试一个日志集，每种配置只运行一次。没有记录峰值内存。",
+      "kind": "limitation"
+    }
+  ],
+  "slides": [
+    {
+      "id": "s1",
+      "source_line": "《排序输入与合并耗时》  问题与方法",
+      "title": "输入顺序会改变日志合并的耗时吗？",
+      "role": "cover",
+      "points": [
+        "顺序扫描与索引查找的比较"
+      ],
+      "notes": "请先想象两种场景，日志到达时可能已经排好序，也可能乱序。",
+      "transition": "先界定计时范围。",
+      "evidence": [
+        "Q",
+        "M",
+        "A",
+        "B"
+      ],
+      "seconds": 15,
+      "bindings": {
+        "title": [
+          "Q"
+        ],
+        "points.0": [
+          "M"
+        ],
+        "notes": [
+          "A",
+          "B"
+        ],
+        "transition": [
+          "M"
+        ]
+      },
+      "style": {
+        "title_pt": 40
+      }
+    },
+    {
+      "id": "s2",
+      "source_line": "《排序输入与合并耗时》  方法与表 1",
+      "title": "计时包含建立索引的开销",
+      "role": "method",
+      "points": [
+        "在同一台机器上比较顺序扫描和索引查找。",
+        "分别测试预排序日志和乱序日志。"
+      ],
+      "notes": "如果索引能在多次查找间复用，这里的比较能否直接沿用？这项测试只测了单次运行。",
+      "transition": "读表时先固定输入顺序，再横向比较。",
+      "evidence": [
+        "M",
+        "A",
+        "B",
+        "L"
+      ],
+      "bindings": {
+        "title": [
+          "M"
+        ],
+        "points.0": [
+          "M"
+        ],
+        "points.1": [
+          "A",
+          "B"
+        ],
+        "notes": [
+          "M",
+          "L"
+        ],
+        "transition": [
+          "A",
+          "B"
+        ]
+      },
+      "seconds": 25
+    },
+    {
+      "id": "s3",
+      "source_line": "《排序输入与合并耗时》  表 1 与局限",
+      "title": "预排序时扫描更快，乱序时索引更快",
+      "role": "result",
+      "points": [
+        "从预排序改为乱序，扫描耗时增加 21 ms。",
+        "索引查找的耗时增加 2 ms。"
+      ],
+      "table": [
+        [
+          "输入顺序",
+          "扫描",
+          "索引"
+        ],
+        [
+          "预排序",
+          "18 ms",
+          "24 ms"
+        ],
+        [
+          "乱序",
+          "39 ms",
+          "26 ms"
+        ]
+      ],
+      "caption": "表 1　两种方法的单次耗时，差值由表内数据计算",
+      "evidence": [
+        "A",
+        "B",
+        "L"
+      ],
+      "bindings": {
+        "table.1": [
+          "A"
+        ],
+        "table.2": [
+          "B"
+        ],
+        "points.0": [
+          "A",
+          "B"
+        ],
+        "points.1": [
+          "A",
+          "B"
+        ],
+        "title": [
+          "A",
+          "B"
+        ],
+        "caption": [
+          "A",
+          "B",
+          "L"
+        ],
+        "notes": [
+          "A",
+          "B"
+        ],
+        "table.0": [
+          "A",
+          "B"
+        ]
+      },
+      "notes": "先横向找每行更快的方法，再纵向比较同一方法的两次耗时。差值由表内数据相减得出，原文未报告显著性检验。",
+      "transition": "这次观察能推广到其他日志吗？",
+      "seconds": 45,
+      "derivations": [
+        {
+          "field": "points.0",
+          "op": "difference",
+          "baseline": {
+            "evidence": "A",
+            "value": "18 ms"
+          },
+          "comparison": {
+            "evidence": "B",
+            "value": "39 ms"
+          },
+          "result": "21 ms"
+        },
+        {
+          "field": "points.1",
+          "op": "difference",
+          "baseline": {
+            "evidence": "A",
+            "value": "24 ms"
+          },
+          "comparison": {
+            "evidence": "B",
+            "value": "26 ms"
+          },
+          "result": "2 ms"
+        }
+      ],
+      "marks": [
+        {
+          "cell": [
+            1,
+            1
+          ],
+          "value": "18 ms",
+          "fragment": "扫描 18 ms",
+          "evidence": "A"
+        },
+        {
+          "cell": [
+            1,
+            2
+          ],
+          "value": "24 ms",
+          "fragment": "索引 24 ms",
+          "evidence": "A"
+        },
+        {
+          "cell": [
+            2,
+            1
+          ],
+          "value": "39 ms",
+          "fragment": "扫描 39 ms",
+          "evidence": "B"
+        },
+        {
+          "cell": [
+            2,
+            2
+          ],
+          "value": "26 ms",
+          "fragment": "索引 26 ms",
+          "evidence": "B"
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "source_line": "《排序输入与合并耗时》  局限",
+      "title": "单次测量还不能指导所有日志的处理",
+      "role": "limitation",
+      "points": [
+        "研究只覆盖一个日志集，每种配置只运行一次。",
+        "耗时的波动范围和峰值内存仍不清楚。"
+      ],
+      "evidence": [
+        "L"
+      ],
+      "notes": "建议下一轮更换日志集并重复测量，在同一计时范围内一并记录内存。该建议尚未经过测试。",
+      "seconds": 35
+    }
+  ],
+  "changes": [
+    "示例首稿按比较条件组织原表，保留每个单元格的时间单位。"
+  ],
+  "uncertainty": [],
+  "result_fields": {
+    "scope": "虚构示例，仅覆盖给定日志集和单次运行。"
+  },
+  "source_review": {
+    "P": "通读逻辑页 1 的问题、方法、结果与局限。原表共两种输入，均保留。"
+  },
+  "requirements": [
+    {
+      "need": "研究问题",
+      "slide": "s1",
+      "field": "title",
+      "evidence": [
+        "Q"
+      ]
+    },
+    {
+      "need": "比较条件",
+      "slide": "s2",
+      "field": "title",
+      "evidence": [
+        "M"
+      ]
+    },
+    {
+      "need": "预排序耗时",
+      "slide": "s3",
+      "field": "table.1",
+      "evidence": [
+        "A"
+      ]
+    },
+    {
+      "need": "乱序耗时",
+      "slide": "s3",
+      "field": "table.2",
+      "evidence": [
+        "B"
+      ]
+    },
+    {
+      "need": "外推限制",
+      "slide": "s4",
+      "field": "points.0",
+      "evidence": [
+        "L"
+      ]
+    }
+  ],
+  "mode": "generate"
+}
