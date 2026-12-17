@@ -1,0 +1,15 @@
+{
+  "illustration": "仅示意部分字段，不是正式结果。完整文件由 --demo 在运行时生成。",
+  "case_id": "EXAMPLE-indoor",
+  "status": "PARTIAL",
+  "files": {
+    "pptx": "presentation.pptx",
+    "pdf": null,
+    "previews": [],
+    "notes": "speaker_notes.md",
+    "evidence": "evidence_map.json"
+  },
+  "uncertainty": [
+    "此例仅示意未渲染的中间状态。"
+  ]
+}

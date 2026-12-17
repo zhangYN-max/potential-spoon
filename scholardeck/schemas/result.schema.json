@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ScholarDeck 1.0 completed run",
+  "type": "object",
+  "required": [
+    "case_id",
+    "status",
+    "files",
+    "sources",
+    "slides",
+    "summary",
+    "issues",
+    "changes",
+    "uncertainty"
+  ],
+  "properties": {
+    "case_id": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "status": {
+      "enum": [
+        "SUCCESS",
+        "PARTIAL",
+        "VALIDATION_FAILED",
+        "RENDER_FAILED",
+        "MISSING_INPUT",
+        "INSUFFICIENT_EVIDENCE"
+      ]
+    },
+    "files": {
+      "type": "object",
+      "required": [
+        "pptx",
+        "pdf",
+        "previews",
+        "evidence",
+        "notes"
+      ]
+    },
+    "sources": {
+      "type": "object"
+    },
+    "issues": {
+      "type": "array"
+    },
+    "slides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "page",
+          "title",
+          "refs",
+          "layout",
+          "notes",
+          "deviations"
+        ]
+      }
+    }
+  }
+}

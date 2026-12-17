@@ -1,0 +1,8 @@
+{
+  "weights": [30,25,20,15,10],
+  "title": 32, "cover": 38, "body": 22, "caption": 14, "footer": 11,
+  "min_title": 24, "min_body": 17, "min_caption": 12, "min_footer": 10,
+  "gutter": 14, "table": 16, "min_table": 12,
+  "page_numbers": true, "font": "", "east_asian_font": "",
+  "safe_area": [0.055,0.055,0.89,0.84], "repairs": 1
+}
